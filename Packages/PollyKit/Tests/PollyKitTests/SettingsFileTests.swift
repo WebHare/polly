@@ -3,6 +3,16 @@ import Testing
 @testable import PollyKit
 
 struct SettingsFileTests {
+    @Test func preservesIgnoredHostsWhenRewritingSettings() throws {
+        let settings = try SettingsFile.parse("""
+            sources:
+              - url: https://monitor.example
+                ignoredHosts:
+                  - nubium-live
+            """)
+        #expect(SettingsFile.render(settings).contains("        - nubium-live"))
+    }
+
     /// On unless the file says otherwise, so existing files keep the one-line-per-dead-host list.
     @Test func hidesServicesOnDownHostsByDefault() throws {
         #expect(try SettingsFile.parse("servers: []\n").hideServicesOnDownHosts)

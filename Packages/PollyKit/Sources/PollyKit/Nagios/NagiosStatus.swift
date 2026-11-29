@@ -189,6 +189,19 @@ public struct ServerStatus: Equatable, Sendable {
     /// When the source's data was last written, for a feed file: its modification time.
     public var updatedAt: Date? = nil
 
+    func excluding(hosts ignored: Set<String>) -> Self {
+        var result = self
+        result.problems = problems.filter { !ignored.contains($0.host) }
+        // Aggregate counts come from separate requests. Only named problems can be attributed to a host.
+        result.hosts.down = result.problems.filter { $0.hostState == .down }.count
+        result.hosts.unreachable = result.problems.filter { $0.hostState == .unreachable }.count
+        let services = result.problems.filter { !$0.isHost }
+        result.services.warning = services.filter { $0.severity == .warning }.count
+        result.services.critical = services.filter { $0.severity == .critical }.count
+        result.services.unknown = services.filter { $0.severity == .unknown }.count
+        return result
+    }
+
     public var severity: Severity {
         if hosts.down + hosts.unreachable > 0 || services.critical > 0 { return .critical }
         if services.warning > 0 { return .warning }

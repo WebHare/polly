@@ -76,6 +76,7 @@ struct ProblemsScreen: View {
                         if index > 0 { theme.surfaceDivider.frame(height: 1) }
                         NavigationLink(value: entry.id) { PhoneProblemRow(problem: entry.problem) }
                             .buttonStyle(.plain)
+                            .modifier(IgnoreHostMenu(entry: entry))
                     }
                 }
             }

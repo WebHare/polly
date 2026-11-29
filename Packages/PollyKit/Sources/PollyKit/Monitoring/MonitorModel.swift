@@ -15,7 +15,24 @@ public final class MonitorModel {
     }
 
     public private(set) var servers: [NagiosServer] = []
-    public private(set) var states: [UUID: ServerState] = [:]
+    private var reportedStates: [UUID: ServerState] = [:]
+
+    public var states: [UUID: ServerState] {
+        var visible = reportedStates
+        for server in servers where !server.ignoredHosts.isEmpty {
+            if server.kind == .url, let host = server.baseURL.host(percentEncoded: false),
+               !server.ignoredHosts.contains(host) { continue }
+            if case .ok(let status) = reportedStates[server.id] {
+                visible[server.id] = .ok(status.excluding(hosts: server.ignoredHosts))
+            }
+        }
+        return visible
+    }
+
+    public func setIgnored(_ ignored: Bool, host: String, for id: UUID) throws {
+        try store.setIgnored(ignored, host: host, for: id)
+        reload()
+    }
     public private(set) var lastError: String?
     public private(set) var passwordStorage: PasswordStorage = .keychain
     public private(set) var showDockIcon = false
@@ -130,7 +147,7 @@ public final class MonitorModel {
         // A paused server keeps the time of its last answer, which its detail still shows.
         let active = Set(servers.filter(\.isActive).map(\.id))
         let shown = Set(servers.filter(\.enabled).map(\.id))
-        states = states.filter { active.contains($0.key) }
+        reportedStates = reportedStates.filter { active.contains($0.key) }
         baselines = baselines.filter { active.contains($0.key) }
         lastAttempts = lastAttempts.filter { shown.contains($0.key) }
         lastSuccesses = lastSuccesses.filter { shown.contains($0.key) }
@@ -191,7 +208,7 @@ public final class MonitorModel {
             let old = oldByID[server.id]
             guard old?.baseURL != server.baseURL || old?.kind != server.kind || merge.renamed.values.contains(server.id)
             else { continue }
-            states[server.id] = nil
+            reportedStates[server.id] = nil
             baselines[server.id] = nil
             lastAttempts[server.id] = nil
             lastSuccesses[server.id] = nil
@@ -281,7 +298,7 @@ public final class MonitorModel {
         try store.update(server, password: password)
         lastRefresh[server.id, default: 0] += 1
         if old?.baseURL != server.baseURL || old?.kind != server.kind {
-            states[server.id] = nil
+            reportedStates[server.id] = nil
             baselines[server.id] = nil
             lastAttempts[server.id] = nil
             lastSuccesses[server.id] = nil
@@ -392,7 +409,7 @@ public final class MonitorModel {
 
     public func refresh(_ server: NagiosServer) async {
         guard activeServer(server.id) != nil else { return }
-        if states[server.id] == nil { states[server.id] = .loading }
+        if reportedStates[server.id] == nil { reportedStates[server.id] = .loading }
         let number = (lastRefresh[server.id] ?? 0) + 1
         lastRefresh[server.id] = number
         let result: ServerState
@@ -404,15 +421,18 @@ public final class MonitorModel {
         // The server may have been paused, disabled or deleted while the request was in flight, or a refresh
         // that started later has taken over: its answer is the newer one, whichever arrives first.
         guard !Task.isCancelled, let current = activeServer(server.id), lastRefresh[server.id] == number else { return }
-        states[server.id] = result
+        reportedStates[server.id] = result
         lastAttempts[server.id] = .now
         guard case .ok(let status) = result else { return }
         lastSuccesses[server.id] = status.fetchedAt
         if let request = notificationRequests[server.id], request.enabled == status.notificationsEnabled {
             notificationRequests[server.id] = nil
         }
-        let changes = NotificationPolicy.changes(previous: baselines[server.id], current: status.problems,
-                                                  hideServicesOnDownHosts: hideServicesOnDownHosts)
+        // Apply today's rules to both snapshots so changing a rule never announces a recovery.
+        let visible: (ServiceProblem) -> Bool = { !current.ignoredHosts.contains($0.host) }
+        let changes = NotificationPolicy.changes(previous: baselines[server.id]?.filter(visible),
+                                                 current: status.problems.filter(visible),
+                                                 hideServicesOnDownHosts: hideServicesOnDownHosts)
         baselines[server.id] = status.problems
         if current.notifications, !changes.isEmpty { onProblemChanges?(current, changes) }
     }

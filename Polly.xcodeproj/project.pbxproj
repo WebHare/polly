@@ -16,6 +16,7 @@
 		3E6BC76B15FF76998B49DE9C /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11700E86BF60A2935A2B0639 /* WhatsNewView.swift */; };
 		42784BF9052B6AD122142880 /* SourceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1933F355D9E35BBD4CB0C48 /* SourceDetailView.swift */; platformFilters = (macos, ); };
 		42E8F5A22FF018B416544CDA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 99236F4F65BD9D0C4256A359 /* Assets.xcassets */; };
+		4B7E89821BF9A9A62A164ED2 /* IgnoredHostsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E50A3F6EDB91E68D55B066F /* IgnoredHostsView.swift */; };
 		59B7E80AAD09DC1FF335AF26 /* ServersScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206F8CFFD8766B27EB430DBF /* ServersScreen.swift */; platformFilters = (ios, ); };
 		5B1AD4CF86B4979272808B90 /* ProblemDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F30EFE40D0F1FACB5272BA4 /* ProblemDetailView.swift */; platformFilters = (macos, ); };
 		5CEE84D1A6B0F44DCBD6B762 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20C4E8D81E51B30896155BF /* SettingsView.swift */; platformFilters = (macos, ); };
@@ -46,6 +47,7 @@
 		4F9EC63E3847380F178FB586 /* PollyDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PollyDesign.swift; sourceTree = "<group>"; };
 		4FC2FAB90B0B60484B906A00 /* PollyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PollyApp.swift; sourceTree = "<group>"; };
 		5F30EFE40D0F1FACB5272BA4 /* ProblemDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProblemDetailView.swift; sourceTree = "<group>"; };
+		7E50A3F6EDB91E68D55B066F /* IgnoredHostsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IgnoredHostsView.swift; sourceTree = "<group>"; };
 		81B90C0EAC47CF7AA6F82576 /* PhoneDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneDesign.swift; sourceTree = "<group>"; };
 		8B1FA4E848468CBF78530E65 /* Polly-iCloud.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Polly-iCloud.entitlements"; sourceTree = "<group>"; };
 		922DC996571A754701F1C24C /* MenuBarIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarIcon.swift; sourceTree = "<group>"; };
@@ -103,6 +105,7 @@
 			children = (
 				99236F4F65BD9D0C4256A359 /* Assets.xcassets */,
 				E9D2DE609BD15437DBD40E43 /* CommandFormView.swift */,
+				7E50A3F6EDB91E68D55B066F /* IgnoredHostsView.swift */,
 				DD4D1F79D872FF93F82D4C8E /* Notifier.swift */,
 				4FC2FAB90B0B60484B906A00 /* PollyApp.swift */,
 				4F9EC63E3847380F178FB586 /* PollyDesign.swift */,
@@ -241,6 +244,7 @@
 			files = (
 				829E409BF4448BA863387845 /* CommandFormView.swift in Sources */,
 				3795C88B3DFC5ED95812685E /* DockIcon.swift in Sources */,
+				4B7E89821BF9A9A62A164ED2 /* IgnoredHostsView.swift in Sources */,
 				C179B8117D58EF760F919BDE /* MenuBarContentView.swift in Sources */,
 				EC5F3F0EC120BBEC4B69F976 /* MenuBarIcon.swift in Sources */,
 				009A692083ED214116788927 /* Notifier.swift in Sources */,

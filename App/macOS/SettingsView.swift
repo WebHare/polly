@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case servers = "Sources"
+        case ignoredHosts = "Ignored Hosts"
         case alerts = "Alerts"
         case team = "Team"
         case account = "Account"
@@ -17,6 +18,7 @@ struct SettingsView: View {
         var color: Color {
             switch self {
             case .servers: Color(hex: 0x2B6FE6)
+            case .ignoredHosts: Color(hex: 0x58728C)
             case .alerts: Color(hex: 0xFF9F1C)
             case .team: Color(hex: 0x1E9E63)
             case .account: Color(hex: 0x7C6CF0)
@@ -35,6 +37,7 @@ struct SettingsView: View {
                 Group {
                     switch pane {
                     case .servers: ServersPane()
+                    case .ignoredHosts: IgnoredHostsView()
                     case .alerts: AlertsPane()
                     case .team: TeamPane()
                     case .account: NotBuiltPane(title: pane.rawValue)

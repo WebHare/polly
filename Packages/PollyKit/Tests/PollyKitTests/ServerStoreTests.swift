@@ -92,6 +92,26 @@ struct ServerStoreTests {
         #expect(try !String(contentsOf: file, encoding: .utf8).contains("    password:"))
     }
 
+    @Test func ignorePreservesExactHostName() throws {
+        let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
+        let source = NagiosServer(name: "monitor", baseURL: URL(string: "https://monitor.example")!, username: "")
+        try store.add(source, password: nil)
+        try store.setIgnored(true, host: "web1 ", for: source.id)
+        #expect(store.allServers()[0].ignoredHosts == ["web1 "])
+        try store.setIgnored(false, host: "web1 ", for: source.id)
+        #expect(store.allServers()[0].ignoredHosts.isEmpty)
+    }
+
+    @Test func filteredCountsFollowNamedProblems() {
+        let visible = ServiceProblem(host: "web2", service: "disk", severity: .warning)
+        let status = ServerStatus(hosts: HostCounts(up: 2, down: 1), services: ServiceCounts(critical: 1),
+                                  problems: [visible], fetchedAt: .now)
+        let filtered = status.excluding(hosts: ["web1"])
+        #expect(filtered.hosts.down == 0)
+        #expect(filtered.services.critical == 0)
+        #expect(filtered.services.warning == 1)
+    }
+
     @Test func settingsPersist() throws {
         let file = tempFile()
         defer { try? FileManager.default.removeItem(at: file) }

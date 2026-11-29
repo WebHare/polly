@@ -23,6 +23,7 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
     /// switch in the source detail).
     public var pausedSince: Date?
     public var kind: BackendKind
+    public var ignoredHosts: Set<String> = []
     /// A feed file on this Mac: the permission to read it, from choosing it with Browse… (a security-scoped
     /// bookmark). Never shared with other devices.
     public var fileBookmark: Data?
@@ -48,6 +49,10 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
         self.kind = kind
         self.notifications = notifications
         self.authHeader = authHeader
+    }
+
+    public func availableHosts(in inventory: Set<String>) -> [String] {
+        inventory.subtracting(ignoredHosts).sorted()
     }
 
     /// How requests to this server authenticate with `password`.

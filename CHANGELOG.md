@@ -6,6 +6,7 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ### Added
 
+- Ignore a host from a problem row or choose it from the source’s host list in Settings → Ignored Hosts. Restore it there to see its problems and receive notifications again.
 - Feeds: a new source type that shows what a server lists as needing attention, such as SLA tickets, as
   problems next to Nagios and URLs. The JSON format is described in `doc/feed-format.md`.
 - "Add to Polly" links (`polly-monitor://add?…`) let web applications open Polly's add form, filled in. See

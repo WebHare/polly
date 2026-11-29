@@ -37,6 +37,10 @@ public struct FeedClient: MonitorBackend {
         _ = try await fetchStatus()
     }
 
+    public func fetchHostNames() async throws -> Set<String> {
+        Set(try await fetchStatus().problems.map(\.host))
+    }
+
     public func fetchStatus() async throws -> ServerStatus {
         if url.isFileURL {
             let (data, modified) = try readFile(url, fileBookmark)

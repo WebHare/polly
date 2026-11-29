@@ -187,7 +187,10 @@ struct TransportTests {
 
         try model.setPaused(false, for: server)
         #expect(model.servers[0].pausedSince == nil)
-        await model.refreshAll()
+        // Wait for the refresh triggered by resume before the next test replaces the shared handler.
+        let deadline = ContinuousClock.now + .seconds(3)
+        while model.lastSuccesses[server.id] == answered, ContinuousClock.now < deadline { await Task.yield() }
+        try #require(model.lastSuccesses[server.id] != answered)
         #expect(requests.value > before)
         #expect(model.summary.entries.map(\.problem.host) == ["web1"])
     }
@@ -196,8 +199,8 @@ struct TransportTests {
     @MainActor @Test func sourcesFollowAcrossDevicesThroughICloud() async throws {
         let cloud = FakeCloudStore()
         let keychain = InMemoryCredentialStore()
-        let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: keychain), session: OfflineProtocol.session())
-        let phone = MonitorModel(store: try ServerStore(fileURL: nil, credentials: keychain), session: OfflineProtocol.session())
+        let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: keychain), session: SyncStatusProtocol.session())
+        let phone = MonitorModel(store: try ServerStore(fileURL: nil, credentials: keychain), session: SyncStatusProtocol.session())
         mac.connectCloud(cloud)
         phone.connectCloud(cloud)
 
@@ -224,7 +227,7 @@ struct TransportTests {
     @MainActor @Test func aDeviceWithSyncOffKeepsItsListToItself() async throws {
         let cloud = FakeCloudStore()
         let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore()),
-                               session: OfflineProtocol.session())
+                               session: SyncStatusProtocol.session())
         try mac.setSyncWithICloud(false)
         mac.connectCloud(cloud)
         try mac.add(server, password: nil)
@@ -238,7 +241,7 @@ struct TransportTests {
     @MainActor @Test func joiningAdoptsTheIDFromICloudAndKeepsThePassword() async throws {
         let cloud = FakeCloudStore()
         let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore()),
-                               session: OfflineProtocol.session())
+                               session: SyncStatusProtocol.session())
         mac.connectCloud(cloud)
         try mac.add(server, password: "mac-pw")
 
@@ -247,7 +250,7 @@ struct TransportTests {
         mine.id = UUID()
         mine.name = "Prod on the phone"
         try phoneStore.add(mine, password: "phone-pw")
-        let phone = MonitorModel(store: phoneStore, session: OfflineProtocol.session())
+        let phone = MonitorModel(store: phoneStore, session: SyncStatusProtocol.session())
         phone.connectCloud(cloud)
         #expect(phone.servers.map(\.id) == [server.id])
         #expect(phone.servers[0].notifications)
@@ -604,17 +607,22 @@ final class FakeCloudStore: CloudKeyValueStore {
     func set(_ value: String?, forKey key: String) { values[key] = value }
 }
 
-/// Fails every request right away, for tests whose models refresh in the background: unlike `StubProtocol`, no
-/// shared handler that a later test could receive those requests on.
-final class OfflineProtocol: URLProtocol {
+/// Background refreshes in sync tests get a fixed healthy response. A transport error cancels sibling
+/// requests, racing URLProtocol completion in Linux FoundationNetworking.
+final class SyncStatusProtocol: URLProtocol {
     static func session() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [OfflineProtocol.self]
+        configuration.protocolClasses = [SyncStatusProtocol.self]
         return URLSession(configuration: configuration)
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(statusJSON(for: request).body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
     override func stopLoading() {}
 }

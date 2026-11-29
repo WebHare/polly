@@ -59,6 +59,12 @@ public struct NagiosClient: MonitorBackend {
         let _: StatusJSONEnvelope<IgnoredPayload> = try await get(query: "programstatus")
     }
 
+    public func fetchHostNames() async throws -> Set<String> {
+        let response: StatusJSONEnvelope<HostListPayload> = try await get(query: "hostlist", extra: [URLQueryItem(name: "details", value: "true")])
+        guard let data = response.data else { throw NagiosClientError.invalidResponse }
+        return Set(data.hostlist.keys)
+    }
+
     public func fetchStatus() async throws -> ServerStatus {
         // A task group, not `async let`: with async let the process crashed when a server refused the connection while
         // other requests were in flight. It looks like the async let teardown bugs in Swift 6.1+ (see swiftlang/swift#81771).
@@ -93,15 +99,20 @@ public struct NagiosClient: MonitorBackend {
                 let envelope: StatusJSONEnvelope<ProgramStatusPayload> = try await get(query: "programstatus")
                 return .notifications(envelope.data?.programstatus?.notificationsEnabled)
             }
-            for try await part in group {
-                switch part {
-                case .hosts(let value): hosts = value
-                case .services(let value): services = value
-                case .problems(let value): problems = value
-                case .hostProblems(let value): hostProblems = value
-                case .notifications(let value): notifications = value
+            // Throw after the other requests finish. On Linux, cancelling siblings while URLSession
+            // delivers their responses can crash FoundationNetworking in TaskRegistry.
+            var firstError: (any Error)?
+            while let result = await group.nextResult() {
+                switch result {
+                case .success(.hosts(let value)): hosts = value
+                case .success(.services(let value)): services = value
+                case .success(.problems(let value)): problems = value
+                case .success(.hostProblems(let value)): hostProblems = value
+                case .success(.notifications(let value)): notifications = value
+                case .failure(let error): firstError = firstError ?? error
                 }
             }
+            if let firstError { throw firstError }
         }
 
         let status = ServerStatus(hosts: hosts, services: services, problems: hostProblems + problems, fetchedAt: Date(),

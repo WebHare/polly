@@ -131,6 +131,7 @@ public enum SettingsFile {
                 notifications: entry.notifications ?? false,
                 authHeader: entry.authHeader
             )
+            server.ignoredHosts = Set(entry.ignoredHosts ?? [])
             server.fileBookmark = bookmark
             server.staleAfter = entry.staleAfterMinutes.map { TimeInterval($0 * 60) }
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
@@ -152,6 +153,7 @@ public enum SettingsFile {
             var enabled: Bool?
             var pausedSince: String?
             var notifications: Bool?
+            var ignoredHosts: [String]?
             var id: String?
         }
 
@@ -236,6 +238,10 @@ public enum SettingsFile {
                 out += "    pausedSince: \(ISO8601DateFormatter().string(from: pausedSince))\n"
             }
             out += "    notifications: \(server.notifications)\n"
+            if !server.ignoredHosts.isEmpty {
+                out += "    ignoredHosts:\n"
+                for host in server.ignoredHosts.sorted() { out += "        - \(scalar(host))\n" }
+            }
             // UUIDs are hex and dashes: always safe as a plain scalar.
             out += "    id: \(server.id.uuidString.lowercased())\n"
         }
