@@ -100,13 +100,13 @@ python3 /absolute/path/to/polly/scripts/generate-dev-icon.py --check
 In Xcode: open `Polly.xcodeproj`, choose the **Polly** scheme with **My Mac** as destination, and press Run.
 In VS Code, use SweetPad.
 
-From the command line:
+From the project root, build and launch the signed Debug app:
 
 ```sh
-xcodebuild -project Polly.xcodeproj -scheme Polly -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData build
-open .build/DerivedData/Build/Products/Debug/Polly.app
+./start
 ```
+
+Quit any running copy of Polly first. The launcher uses the signing configuration described above.
 
 Polly is a menu bar app with no Dock icon, so look for its icon in the menu bar rather than for a window.
 Open **Servers** from there to add a server.

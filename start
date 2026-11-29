@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+
+# Release and Debug share settings and Keychain entries. Leave the running app in control.
+if pgrep -x -u "$(id -u)" 'Polly( DEV)?' >/dev/null; then
+  echo "❌ Polly draait al. Kies Quit in het menubalkmenu en voer ./start opnieuw uit." >&2
+  exit 1
+elif [[ $? != 1 ]]; then
+  echo "❌ Kan niet controleren of Polly al draait." >&2
+  exit 1
+fi
+
+echo "Polly DEV bouwen…"
+xcodebuild -project Polly.xcodeproj -scheme Polly -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath .build/DerivedData -quiet build
+open ".build/DerivedData/Build/Products/Debug/Polly DEV.app"
+echo "✅ Polly DEV gestart. Je vindt Polly in de menubalk."
