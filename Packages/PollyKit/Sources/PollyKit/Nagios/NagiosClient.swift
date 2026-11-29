@@ -99,15 +99,20 @@ public struct NagiosClient: MonitorBackend {
                 let envelope: StatusJSONEnvelope<ProgramStatusPayload> = try await get(query: "programstatus")
                 return .notifications(envelope.data?.programstatus?.notificationsEnabled)
             }
-            for try await part in group {
-                switch part {
-                case .hosts(let value): hosts = value
-                case .services(let value): services = value
-                case .problems(let value): problems = value
-                case .hostProblems(let value): hostProblems = value
-                case .notifications(let value): notifications = value
+            // Throw after the other requests finish. On Linux, cancelling siblings while URLSession
+            // delivers their responses can crash FoundationNetworking in TaskRegistry.
+            var firstError: (any Error)?
+            while let result = await group.nextResult() {
+                switch result {
+                case .success(.hosts(let value)): hosts = value
+                case .success(.services(let value)): services = value
+                case .success(.problems(let value)): problems = value
+                case .success(.hostProblems(let value)): hostProblems = value
+                case .success(.notifications(let value)): notifications = value
+                case .failure(let error): firstError = firstError ?? error
                 }
             }
+            if let firstError { throw firstError }
         }
 
         let status = ServerStatus(hosts: hosts, services: services, problems: hostProblems + problems, fetchedAt: Date(),
