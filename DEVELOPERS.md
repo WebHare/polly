@@ -1,11 +1,13 @@
 # Developing Polly
 
-How to build and run Polly and the mock Nagios server it is tested against. For what Polly does and why it
-is built the way it is, see [README.md](README.md).
+How to build and run Polly and the mock Nagios server it is tested against. For what Polly does, see
+[README.md](README.md) and [doc/requirements.md](doc/requirements.md); for how it is built and why, see
+[doc/architecture.md](doc/architecture.md).
 
 ## Requirements
 
-- Xcode 16 or later. Polly targets macOS 14+ and iOS 17+.
+- Xcode 27 or later. Polly targets macOS 14+ and iOS 17+. App Store Connect refuses iOS and iPadOS builds
+  made with an SDK older than iOS 27 from April 2027 (ITMS-90725), so uploads must use Xcode 27.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - Node.js 18 or later, for the mock Nagios server. It has no npm dependencies.
 - For VS Code: we think you need the
@@ -27,11 +29,34 @@ For local macOS builds without WebHare team access, create `Local.xcconfig` next
 CODE_SIGN_STYLE[sdk=macosx*] = Manual
 DEVELOPMENT_TEAM[sdk=macosx*] = YOUR_CERTIFICATE_TEAM_ID
 CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development: Your Name (CERTIFICATE_ID)
+// Without a provisioning profile with iCloud, leave out the iCloud entitlements; such a build doesn't sync.
+POLLY_MACOS_ENTITLEMENTS = App/macOS/Polly.entitlements
 ```
 
 Find the exact certificate name with `security find-identity -v -p codesigning`; use the team that issued that certificate. `Local.xcconfig` is ignored by Git and optionally included for both Debug and Release. Xcode, SweetPad and `xcodebuild` read it without regenerating the project. The macOS conditions leave iOS signing unchanged. Keep this file on the development machine only; official builds use a clean checkout with the WebHare defaults.
 
 Build both local configurations without command-line signing overrides. In particular, `CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=` takes precedence over the local file and returns to ad-hoc signing. Using the same stable certificate and bundle identifier allows Keychain permission to survive rebuilds and switching between Polly DEV and the local Release. Changing to a different signing identity or distribution channel may require authorization again. A local Release is not an official TestFlight or App Store release. See [issue #77](https://github.com/WebHare/polly/issues/77).
+
+### iCloud
+
+Polly shares the source list through iCloud key-value storage and keeps passwords in iCloud Keychain (see
+`SourceSync` in PollyKit). That needs, for the App ID `nl.webhare.polly` in the WebHare bv team:
+
+- The **iCloud** capability with key-value storage enabled. Key-value storage needs no CloudKit container.
+- Provisioning profiles generated after that, for development and App Store, on both platforms. The App Store
+  profiles in the `APPSTORE_PROFILE_IOS` and `APPSTORE_PROFILE_MACOS` secrets (maintained by WebHare's
+  portal) must be regenerated, or TestFlight builds fail on the new entitlements.
+
+The entitlements are in `App/macOS/Polly-iCloud.entitlements` and `App/iOS/Polly.entitlements`: the key-value
+store `$(TeamIdentifierPrefix)nl.webhare.polly` and the keychain group `$(AppIdentifierPrefix)nl.webhare.polly`,
+the same on both platforms so they share both. A macOS build signed without such a profile (your own
+certificate, ad-hoc, the Developer ID DMG from CI) is killed at launch with these entitlements, so it uses
+`App/macOS/Polly.entitlements` through `POLLY_MACOS_ENTITLEMENTS` and doesn't sync. Its keychain passwords stay
+on the Mac.
+
+Debug builds use their own list in iCloud (`sources-debug`), so test sources never reach your real devices.
+To test syncing, run a Debug build signed with the team on the Mac and one in the iOS Simulator signed in to the
+same Apple Account; **Features → Trigger iCloud Sync** in the Simulator pulls changes right away.
 
 ## The Xcode project
 
@@ -63,6 +88,7 @@ Options:
 | `--user`, `--password` | `nagiosadmin`, `nagios` | Basic auth login |
 | `--no-auth` | | Accept requests without a login |
 | `--no-rotate` | | Start with automatic status changes paused |
+| `--token` | `polly-token` | Secret accepted by the Polly feed as `X-API-Key` or `Authorization: Bearer` |
 
 While it runs, press keys in its terminal to change what Polly sees:
 
@@ -170,7 +196,13 @@ The tests put the mock into a known state through endpoints that need no login:
 | `GET /mock/set?host=H&service=S&status=ok\|warning\|critical\|unknown` | Set one service's status |
 | `GET /mock/sethost?host=H&status=up\|down\|unreachable` | Set one host's status |
 | `GET /mock/config?csrf=on\|off&dateFormat=us\|euro\|iso8601\|strict-iso8601` | `csrf=off` behaves like Nagios 4.5.11 and older (no CSRF token, as on monitor.webhare.net); `dateFormat` is Nagios' `date_format` (monitor.webhare.net uses `iso8601`) |
+| `GET /mock/config?notifications=on\|off&notificationComment=0\|1\|2&systemCommands=on\|off` | `notifications` is the program-wide `enable_notifications`; `notificationComment` is `CMT_DISABLE_NOTIFICATIONS`/`CMT_ENABLE_NOTIFICATIONS` in `cgi.cfg` (0 no comment field, 1 optional, 2 required); `systemCommands=off` takes the user out of `authorized_for_system_commands` |
 | `/redirect/<path>` | Answers with a 302 redirect to `/<path>` |
+
+The mock also serves its problems as a [Polly feed](doc/feed-format.md) at `/polly/feed.json`: one item per
+service that is not OK and per host that is down, with a deadline on critical items. Add it to Polly as a
+**Feed** with the custom header `X-API-Key` and the value `polly-token` (or `Authorization` with
+`Bearer polly-token`, or the Basic login).
 
 `URLMonitorNetworkTests` checks real websites, including badssl.com's broken certificates. It is skipped
 unless `POLLY_NETWORK_TESTS` is set:
@@ -180,7 +212,7 @@ POLLY_NETWORK_TESTS=1 swift test --package-path Packages/PollyKit --filter URLMo
 ```
 
 CI runs the unit tests and builds the macOS app ([.github/workflows/build.yml](.github/workflows/build.yml),
-see "Continuous integration" in the README), and checks that the iOS app compiles
+see [Continuous integration](#continuous-integration)), and checks that the iOS app compiles
 ([.github/workflows/build-ios.yml](.github/workflows/build-ios.yml)). Linux amd64 CI runs the full portable
 suite and real HTTP mock integration with `scripts/test-linux.py`. Run the native mock integration and
 external network tests locally when you change the client; those are not enabled in macOS CI.
@@ -189,7 +221,7 @@ external network tests locally when you change the client; those are not enabled
 
 The mock is developed together with the client. When a real Nagios turns out to behave differently, first
 change the mock to match, watch the integration tests fail, and then fix the client. To find out what a real
-server sends, turn on `debugLog` (see "Debugging" in the README) and compare its requests and responses with
+server sends, turn on `debugLog` (see "Debugging" in [doc/architecture.md](doc/architecture.md#debugging)) and compare its requests and responses with
 the mock's. [doc/nagios-protocol.md](doc/nagios-protocol.md) describes what Polly sends and expects; update it
 too.
 
@@ -485,6 +517,56 @@ For a manually running demo, use the same start instructions with a private copy
 port and is absent from normal Compose. Stop your demo with `docker compose` using the same two files and
 `down`. On macOS without Docker, use the Swift start and hashing commands in [Web service](#web-service).
 
+## Continuous integration
+
+`.github/workflows/build.yml` tests PollyKit and PollyWeb on Linux amd64 and arm64 runners, including
+real Nagios HTTP integration and a build/start/restart test of the production container. A pinned
+Playwright/Chromium installation checks the dashboard, keyboard access, layouts and recovery. The macOS job
+runs in parallel and tests both Swift packages, real HTTP/source recovery, the iOS Simulator build and a
+universal macOS Release build. The required `build` job fails unless the Linux, browser and macOS jobs all
+passed. The Linux jobs cache their Swift debug builds per architecture, Swift version and `Package.resolved`.
+The container build compiles the Swift dependencies in a separate layer, which CI keeps in the GitHub Actions
+cache (`--cache-from`/`--cache-to type=gha`), so only the Polly targets compile when the manifests are unchanged.
+The separate iOS workflow still builds for devices without signing.
+The macOS, iOS and TestFlight jobs run on GitHub's `xcode-27` runner image (Xcode 27, still a preview image),
+because App Store Connect requires the iOS 27 SDK or later for uploads from April 2027.
+
+The macOS `Polly-<version>-<run>.dmg` artifact is for testing, not distribution. Apple apps are distributed
+through TestFlight and the App Store. CI does not publish web images or deploy the dashboard.
+
+Without signing secrets the app is **ad-hoc signed**. It runs, but macOS refuses to open it after downloading:
+open it once via System Settings → Privacy & Security → **Open Anyway**, or run
+`xattr -dr com.apple.quarantine /Applications/Polly.app`. Each build also counts as a new app for the keychain,
+so expect keychain prompts after updating (or set `passwordStorage: file`).
+
+With these repository secrets and variables the app and DMG are signed with a **Developer ID** and notarized,
+so they open without warnings. WebHare's portal (`webhare_portal`, `data/github-projects.yaml`) maintains them
+for `WebHare/polly`, the same way as for `WebHare/agent-radar`; set them by hand only on a fork.
+
+| Name                         | Kind     | Contents                                                                   |
+| ---------------------------- | -------- | -------------------------------------------------------------------------- |
+| `MACOS_CERTIFICATE_P12`      | secret   | base64 of the exported "Developer ID Application" certificate + key (.p12) |
+| `MACOS_CERTIFICATE_PASSWORD` | secret   | password of that .p12                                                      |
+| `NOTARY_API_KEY`             | secret   | base64 of an App Store Connect API key (.p8) with the Developer role       |
+| `NOTARY_API_KEY_ID`          | variable | that key's Key ID                                                          |
+| `NOTARY_API_ISSUER_ID`       | variable | the Issuer ID shown above the App Store Connect API keys list              |
+
+Only the team's Account Holder can create a Developer ID Application certificate.
+
+The **TestFlight** workflow (started by hand, see [TestFlight](#testflight)) uploads the iOS and macOS builds and uses:
+
+| Name                            | Kind     | Value                                                                                             |
+| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `APPSTORE_CERTIFICATE_P12`      | secret   | base64 of one .p12 with the Apple Distribution and Mac Installer Distribution certificates + keys |
+| `APPSTORE_CERTIFICATE_PASSWORD` | secret   | password of that .p12                                                                             |
+| `APPSTORE_PROFILE_IOS`          | secret   | base64 of the "App Store Connect" profile for `nl.webhare.polly` (.mobileprovision)               |
+| `APPSTORE_PROFILE_MACOS`        | secret   | base64 of the "Mac App Store Connect" profile for `nl.webhare.polly` (.provisionprofile)          |
+| `APPSTORE_API_KEY`              | secret   | base64 of an App Store Connect API key (.p8) with the App Manager role                            |
+| `APPSTORE_API_KEY_ID`           | variable | that key's Key ID                                                                                 |
+| `APPSTORE_API_ISSUER_ID`        | variable | the Issuer ID (the same as `NOTARY_API_ISSUER_ID`)                                                |
+
+The certificates and profiles expire after a year and have to be renewed by hand.
+
 ## Versions, changelog and distribution
 
 `project.yml` owns `MARKETING_VERSION` (currently 0.2.0) and `CURRENT_PROJECT_VERSION` (2).
@@ -523,9 +605,39 @@ for the options. They install fastlane into `vendor/bundle` on first use and nee
 - **From GitHub**: Actions → **TestFlight** → Run workflow (or `gh workflow run testflight.yml -f platform=both`)
   builds the chosen branch and uploads it with `--build-number auto`. It signs manually with a fixed Apple
   Distribution and Mac Installer Distribution certificate and the App Store profiles from the repository secrets
-  (see "Continuous integration" in the README), because automatic signing on a clean runner would create a new
+  (see [Continuous integration](#continuous-integration)), because automatic signing on a clean runner would create a new
   development certificate in the team account on every run. Setting `POLLY_PROFILE_NAME` to the name of an
   installed App Store profile does the same locally.
+  - The inputs are `platform` (`both`, `ios` or `macos`), `groups` (comma-separated TestFlight groups; the
+    internal testers always get the build) and `external` (also distribute to the groups' external testers,
+    which submits the build for beta review).
+  - Testers see the build once App Store Connect has processed it, usually within half an hour.
+  - When a job fails, the gym build logs are attached to the run as an artifact.
+
+#### Renewing the TestFlight signing secrets
+
+WebHare's portal fills the secrets in the tables under [Continuous integration](#continuous-integration) from its registry; after changing a registry value,
+run the portal's GitHub sync before rerunning the workflow.
+
+- **Certificate .p12**: one file with two identities, each a certificate *with its private key*:
+  "Apple Distribution: WebHare bv" (signs the apps) and "3rd Party Mac Developer Installer: WebHare bv" (signs
+  the macOS `.pkg`; Apple's site calls it Mac Installer Distribution).
+  - In Keychain Access, open **My Certificates**, select both certificate rows (collapsed, so each brings its
+    own key along) and export them as one .p12. Selecting rows in the flat list easily exports both keys but
+    only one certificate.
+  - Check the export before storing it; both names must be listed:
+    `openssl pkcs12 -legacy -in Certificates.p12 -nokeys | grep friendlyName`.
+  - Keychain encrypts .p12 files with RC2-40, which OpenSSL 3 only reads with `-legacy`. Without it, the error
+    ("unsupported", "MAC verification failed") looks like a wrong password, but isn't.
+  - If two separate exports each hold one identity, import both into a throwaway keychain
+    (`security create-keychain`, `security import`) and write one .p12 with
+    `security export -k <keychain> -t identities -f pkcs12`.
+- **Profiles**: an iOS "App Store Connect" profile (`.mobileprovision`) and a macOS "Mac App Store Connect"
+  profile (`.provisionprofile`) for `nl.webhare.polly`, both using the Apple Distribution certificate. They
+  expire after a year or when that certificate is replaced; the current ones expire on 16 November 2027.
+- **API key**: an App Store Connect API key with the App Manager role (the notarization key's Developer role
+  cannot upload builds). It can be created in App Store Connect → Users and Access → Integrations, without
+  developer.apple.com.
 
 Validate locally before a PR:
 
@@ -538,7 +650,7 @@ xcodebuild -project Polly.xcodeproj -scheme Polly -configuration Release -destin
   -derivedDataPath .build/DerivedData-iOS CODE_SIGNING_ALLOWED=NO build
 ```
 
-Without a usable signing certificate, append `CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual` to the macOS build command for compile-only verification. Do not use that fallback for an installed app that should retain Keychain permission between builds.
+Without a usable signing certificate, append `CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual POLLY_MACOS_ENTITLEMENTS=App/macOS/Polly.entitlements` to the macOS build command for compile-only verification. Do not use that fallback for an installed app that should retain Keychain permission between builds.
 
 ### Dashboard development and tests
 

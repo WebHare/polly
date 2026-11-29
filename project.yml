@@ -18,6 +18,8 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "2"
+    # "local" shows a build line in the app; the TestFlight/App Store lane (fastlane) builds with "appstore".
+    POLLY_BUILD_CHANNEL: local
 
 targets:
   Polly:
@@ -41,11 +43,16 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        PollyBuildChannel: $(POLLY_BUILD_CHANNEL)
         NSHumanReadableCopyright: Copyright © 2026 WebHare b.v. GNU GPL version 2.
         # Required for Mac App Store uploads.
         LSApplicationCategoryType: public.app-category.developer-tools
         # Only the system's HTTPS/TLS, which is exempt from export compliance documentation.
         ITSAppUsesNonExemptEncryption: false
+        # "Add to Polly" links from web pages (see AddSourceLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: nl.webhare.polly.add
+            CFBundleURLSchemes: [polly-monitor]
         # Nagios servers are often internal and plain http.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -61,7 +68,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         # macOS: menu bar only, no Dock icon.
         "INFOPLIST_KEY_LSUIElement[sdk=macosx*]": YES
-        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/macOS/Polly.entitlements
+        # With iCloud unless Config/Signing.xcconfig or Local.xcconfig says otherwise (see DEVELOPERS.md, Signing).
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": $(POLLY_MACOS_ENTITLEMENTS)
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": App/iOS/Polly.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": App/iOS/Polly.entitlements
         "ENABLE_APP_SANDBOX[sdk=macosx*]": YES
         # The multiplatform default points inside MacOS/Frameworks, not Contents/Frameworks.
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"

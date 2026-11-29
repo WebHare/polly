@@ -1,5 +1,6 @@
 import PollyKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The settings window: a sidebar with panes, following "04 Settings" of the design export.
 /// Servers is real; Alerts is a clickable prototype; Team and Account are placeholders.
@@ -55,6 +56,9 @@ struct SettingsView: View {
         .pollyThemed()
         .onChange(of: monitor.editRequest, initial: true) {
             if monitor.editRequest != nil { pane = .servers }
+        }
+        .onChange(of: monitor.linkRequest, initial: true) {
+            if monitor.linkRequest != nil { pane = .servers }
         }
     }
 }
@@ -204,6 +208,7 @@ private struct ServersPane: View {
             SourceStatusView(server: server)
         }
         .onChange(of: monitor.editRequest, initial: true) { openRequestedEdit() }
+        .onChange(of: monitor.linkRequest, initial: true) { openRequestedLink() }
         .alert("Error", isPresented: .constant(errorMessage != nil), presenting: errorMessage) { _ in
             Button("OK") { errorMessage = nil }
         } message: { Text($0) }
@@ -264,10 +269,10 @@ private struct ServersPane: View {
             .buttonStyle(.borderless)
             .foregroundStyle(theme.faint)
             .help(server.notifications ? "Notifications are on for this source" : "Notifications are off for this source")
-            Toggle("Monitor \(server.name)", isOn: enabledBinding(for: server))
+            Toggle("Enable \(server.name)", isOn: enabledBinding(for: server))
                 .labelsHidden()
                 .toggleStyle(PollyToggleStyle())
-                .help(server.enabled ? "Pause monitoring this source" : "Resume monitoring this source")
+                .help(server.enabled ? "Disable this source: Polly leaves it out of the menu bar panel" : "Enable this source")
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
@@ -278,6 +283,9 @@ private struct ServersPane: View {
             Button("Duplicate…") { duplicate(server) }
             Divider()
             Button("Refresh") { Task { await monitor.refresh(server) } }
+            if server.enabled {
+                Button(server.isPaused ? "Resume" : "Pause") { setPaused(!server.isPaused, for: server) }
+            }
             Button("Delete", role: .destructive) { delete(server) }
         }
     }
@@ -295,6 +303,11 @@ private struct ServersPane: View {
                           ? "Passwords are stored in the system keychain."
                           : "Passwords are stored unencrypted in polly.yaml; the keychain is not used.",
                       isOn: keychainBinding)
+            RowDivider()
+            SwitchRow(title: "Sync sources with iCloud",
+                      subtitle: SourceSync.settingText(on: monitor.syncWithICloud, passwordStorage: monitor.passwordStorage,
+                                                       error: monitor.syncError),
+                      isOn: syncBinding)
             RowDivider()
             SwitchRow(title: "Show Dock icon", subtitle: "Show Polly in the Dock and the app switcher.",
                       isOn: dockIconBinding)
@@ -335,6 +348,17 @@ private struct ServersPane: View {
         edit(server)
     }
 
+    /// An "Add to Polly" link: the filled-in add form, the source the user already has, or why it can't be used.
+    private func openRequestedLink() {
+        guard let request = monitor.linkRequest, form == nil else { return }
+        monitor.linkRequest = nil
+        switch request {
+        case .add(let link): openForm(ServerFormModel(link: link))
+        case .existing(let id): selectedSource = monitor.servers.first { $0.id == id }
+        case .invalid(let message): errorMessage = message
+        }
+    }
+
     private var keychainBinding: Binding<Bool> {
         Binding {
             monitor.passwordStorage == .keychain
@@ -360,6 +384,14 @@ private struct ServersPane: View {
         }
     }
 
+    private var syncBinding: Binding<Bool> {
+        Binding {
+            monitor.syncWithICloud
+        } set: { sync in
+            do { try monitor.setSyncWithICloud(sync) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
+        }
+    }
+
     private var debugLogBinding: Binding<Bool> {
         Binding {
             monitor.debugLog
@@ -376,6 +408,10 @@ private struct ServersPane: View {
             }
             do { try monitor.setNotifications(enabled, for: server) } catch { errorMessage = error.localizedDescription }
         }
+    }
+
+    private func setPaused(_ paused: Bool, for server: NagiosServer) {
+        do { try monitor.setPaused(paused, for: server) } catch { errorMessage = error.localizedDescription }
     }
 
     private func enabledBinding(for server: NagiosServer) -> Binding<Bool> {
@@ -424,44 +460,104 @@ private struct ServerFormSheet: View {
                 }
                 GridRow {
                     label("URL")
-                    TextField("URL", text: $model.urlFieldText,
-                              prompt: Text(verbatim: model.kind == .url ? "https://www.example.com/" : "https://nagios.example.com"))
-                        .textContentType(.URL)
-                        .autocorrectionDisabled()
-                        .pollyField()
+                    HStack(spacing: 8) {
+                        TextField("URL", text: $model.urlFieldText, prompt: Text(verbatim: model.kind.urlPlaceholder))
+                            .textContentType(.URL)
+                            .autocorrectionDisabled()
+                            .pollyField()
+                        if model.kind == .feed {
+                            Button("Browse…", action: chooseFeedFile)
+                                .buttonStyle(PollyButtonStyle(radius: 6))
+                                .help("Read the feed from a JSON file on this Mac")
+                        }
+                    }
                 }
                 GridRow {
                     Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                    (model.kind == .url
-                        ? Text("Polly checks DNS, the HTTP answer and, for https, the certificate itself.")
-                        : Text("Polly reads ")
-                            + Text("cgi-bin/statusjson.cgi").font(.system(size: 12, design: .monospaced))
-                            + Text(" (Nagios 4.4 or newer)."))
+                    Group {
+                        switch model.kind {
+                        case .url: Text("Polly checks DNS, the HTTP answer and, for https, the certificate itself.")
+                        case .feed where model.isFile:
+                            Text("A JSON file in Polly's feed format on this Mac, read every \(pollSeconds) s. Only on this Mac: it isn't shared with your other devices.")
+                        case .feed: Text("A JSON feed in Polly's format, listing what needs attention. The URL is used as entered, or choose a file.")
+                        case .nagios:
+                            Text("Polly reads ")
+                                + Text("cgi-bin/statusjson.cgi").font(.system(size: 12, design: .monospaced))
+                                + Text(" (Nagios 4.4 or newer).")
+                        }
+                    }
                         .font(.system(size: 12))
                         .foregroundStyle(theme.faint)
                         .padding(.top, -4)
                 }
                 GridRow {
                     label("Name")
-                    TextField("Name", text: $model.name, prompt: Text(model.parsedURL?.host() ?? "Optional"))
+                    TextField("Name", text: $model.name, prompt: Text(model.parsedURL.map { $0.isFileURL ? $0.lastPathComponent : ($0.host() ?? "Optional") } ?? "Optional"))
                         .pollyField()
                 }
-                GridRow {
-                    label("Username")
-                    TextField("Username", text: $model.username)
-                        .textContentType(.username)
-                        .autocorrectionDisabled()
-                        .pollyField()
-                }
-                GridRow {
-                    label("Password")
-                    HStack(spacing: 10) {
-                        SecureField("Password", text: $model.password)
-                            .textContentType(.password)
-                            .pollyField()
-                        Text(monitor.passwordStorage == .keychain ? "Stored in your Keychain" : "Stored in polly.yaml")
-                            .font(.system(size: 12))
-                            .foregroundStyle(theme.faint)
+                if model.isFile {
+                    GridRow {
+                        label("Stale after")
+                        HStack(spacing: 8) {
+                            TextField("Minutes", value: $model.staleAfterMinutes, format: .number)
+                                .frame(width: 60)
+                                .pollyField()
+                            Text("minutes without a change, as whatever writes the file may have stopped")
+                                .font(.system(size: 12))
+                                .foregroundStyle(theme.faint)
+                        }
+                    }
+                } else {
+                    GridRow {
+                        label("Sign in with")
+                        Picker("Sign in with", selection: $model.authentication) {
+                            ForEach(ServerFormModel.Authentication.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    if model.authentication == .header {
+                        GridRow {
+                            label("Header")
+                            TextField("Header", text: $model.headerName, prompt: Text(verbatim: "X-API-Key or Authorization"))
+                                .autocorrectionDisabled()
+                                .pollyField()
+                        }
+                        if let problem = model.headerNameProblem, !model.headerName.isEmpty {
+                            GridRow {
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                                Text(problem)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(theme.severityText(.critical))
+                                    .padding(.top, -4)
+                            }
+                        }
+                        GridRow {
+                            label("Value")
+                            HStack(spacing: 10) {
+                                SecureField("Value", text: $model.password, prompt: Text(verbatim: "Bearer … or the API key"))
+                                    .pollyField()
+                                storageNote
+                            }
+                        }
+                    } else {
+                        GridRow {
+                            label("Username")
+                            TextField("Username", text: $model.username)
+                                .textContentType(.username)
+                                .autocorrectionDisabled()
+                                .pollyField()
+                        }
+                        GridRow {
+                            label("Password")
+                            HStack(spacing: 10) {
+                                SecureField("Password", text: $model.password)
+                                    .textContentType(.password)
+                                    .pollyField()
+                                storageNote
+                            }
+                        }
                     }
                 }
                 GridRow {
@@ -508,6 +604,24 @@ private struct ServerFormSheet: View {
 
     private func label(_ text: String) -> some View {
         Text(text).foregroundStyle(theme.muted).frame(width: 110, alignment: .trailing)
+    }
+
+    /// Lets the user pick a feed file, which also gives the sandboxed app the permission to keep reading it.
+    private func chooseFeedFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a JSON file in Polly's feed format."
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.chooseFile(url, bookmark: try? FeedFile.bookmark(for: url))
+    }
+
+    private var storageNote: some View {
+        Text(monitor.passwordStorage == .keychain ? "Stored in your Keychain" : "Stored in polly.yaml")
+            .font(.system(size: 12))
+            .foregroundStyle(theme.faint)
     }
 
     @ViewBuilder private var banner: some View {
@@ -570,7 +684,7 @@ private struct ServerFormSheet: View {
 }
 
 
-/// The type segmented control: Nagios and URL work, the other systems are drawn from the design.
+/// The type segmented control: Nagios, URL and Feed work, the other systems are drawn from the design.
 private struct TypePicker: View {
     @Binding var selection: BackendKind
     @Environment(\.pollyTheme) private var theme

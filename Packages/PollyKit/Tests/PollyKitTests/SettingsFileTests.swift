@@ -96,6 +96,29 @@ struct SettingsFileTests {
         #expect(!old.servers[0].server.notifications)
     }
 
+    @Test func roundTripsFeedsAndCustomHeaders() throws {
+        var settings = PollySettings(passwordStorage: .file)
+        settings.servers.append(.init(server: NagiosServer(name: "Tickets", baseURL: URL(string: "https://portal.example.com/feed?list=mine")!,
+                                                           username: "", kind: .feed, authHeader: "X-API-Key"),
+                                      password: "k3y"))
+        settings.servers.append(.init(server: NagiosServer(name: "Plain", baseURL: URL(string: "https://mon.example.com")!, username: "")))
+        let yaml = SettingsFile.render(settings)
+        #expect(yaml.contains("    type: feed\n"))
+        #expect(yaml.contains("    authHeader: X-API-Key\n"))
+        #expect(yaml.components(separatedBy: "\n    authHeader:").count == 2)
+        let parsed = try SettingsFile.parse(yaml)
+        #expect(parsed == settings)
+        #expect(parsed.servers[1].server.authHeader == nil)
+    }
+
+    @Test func refusesHeaderNamesThatAreNotHeaders() {
+        for name in ["", "X API", "Host", "content-length", "X-Key:"] {
+            #expect(throws: SettingsFileError.self) {
+                try SettingsFile.parse("sources:\n  - url: https://x.example\n    authHeader: \"\(name)\"\n")
+            }
+        }
+    }
+
     // TODO: Remove with the `servers:` migration after 2026-11-23.
     @Test func readsLegacyServersKey() throws {
         let legacy = try SettingsFile.parseMigrating("servers:\n  - url: https://mon.example.com\n")
@@ -107,5 +130,39 @@ struct SettingsFileTests {
         #expect(throws: SettingsFileError.self) {
             try SettingsFile.parse("servers:\n  - url: https://a.example\nsources:\n  - url: https://b.example\n")
         }
+    }
+}
+
+/// A source paused from the menu bar panel stays paused after a restart, with the moment it was paused.
+struct PausedSettingsTests {
+    @Test func roundTripsPausedSince() throws {
+        var server = NagiosServer(name: "Staging", baseURL: URL(string: "https://staging.example.com")!, username: "")
+        server.pausedSince = Date(timeIntervalSince1970: 1_700_000_000)
+        let settings = PollySettings(servers: [.init(server: server)])
+        let yaml = SettingsFile.render(settings)
+        #expect(yaml.contains("    pausedSince: 2023-11-14T22:13:20Z\n"))
+        #expect(try SettingsFile.parse(yaml) == settings)
+    }
+
+    @Test func leavesOutPausedSinceWhenNotPaused() {
+        let server = NagiosServer(name: "Prod", baseURL: URL(string: "https://mon.example.com")!, username: "")
+        #expect(!SettingsFile.render(PollySettings(servers: [.init(server: server)])).contains("paused"))
+    }
+
+    @Test func rejectsAnUnreadablePausedSince() {
+        #expect(throws: SettingsFileError.self) {
+            try SettingsFile.parse("sources:\n  - url: https://x.example\n    pausedSince: yesterday\n")
+        }
+    }
+}
+
+/// Syncing with iCloud is on unless this device's file turns it off.
+struct SyncSettingTests {
+    @Test func syncsWithICloudByDefault() throws {
+        #expect(try SettingsFile.parse("sources: []\n").syncWithICloud)
+        var settings = PollySettings()
+        settings.syncWithICloud = false
+        #expect(SettingsFile.render(settings).contains("syncWithICloud: false"))
+        #expect(try SettingsFile.parse(SettingsFile.render(settings)) == settings)
     }
 }

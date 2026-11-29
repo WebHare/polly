@@ -1,7 +1,7 @@
 import PollyKit
 import SwiftUI
 
-/// The configured servers with their state: add, edit, duplicate, pause, delete, and turn notifications on or off.
+/// The configured servers with their state: add, edit, duplicate, enable, pause, delete, and turn notifications on or off.
 struct ServersScreen: View {
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.pollyTheme) private var theme
@@ -15,11 +15,13 @@ struct ServersScreen: View {
                 VStack(spacing: 10) {
                     PollyMascot(mood: .ok, size: 96)
                     Text("Polly has nothing to watch yet").font(.system(size: 17, weight: .bold)).padding(.top, 6)
-                    Text("Add a Nagios server or a URL and Polly starts polling right away.")
+                    Text("Add a Nagios server, a URL or a feed and Polly starts polling right away.")
                         .font(.system(size: 14)).foregroundStyle(theme.muted)
                     Menu("Add source…") {
                         Button("Nagios Server…", systemImage: "server.rack") { form = ServerFormModel(kind: .nagios) }
                         Button("URL…", systemImage: "globe") { form = ServerFormModel(kind: .url) }
+                    Button("Feed…", systemImage: "list.bullet.rectangle") { form = ServerFormModel(kind: .feed) }
+                        Button("Feed…", systemImage: "list.bullet.rectangle") { form = ServerFormModel(kind: .feed) }
                     }
                     .menuStyle(.button)
                     .font(.system(size: 14, weight: .semibold))
@@ -40,6 +42,10 @@ struct ServersScreen: View {
                             Button("Edit…", systemImage: "pencil") { edit(server) }
                             Button("Duplicate…", systemImage: "plus.square.on.square") { duplicate(server) }
                             Button("Refresh", systemImage: "arrow.clockwise") { Task { await monitor.refresh(server) } }
+                            if server.enabled {
+                                Button(server.isPaused ? "Resume" : "Pause",
+                                       systemImage: server.isPaused ? "play" : "pause") { setPaused(!server.isPaused, for: server) }
+                            }
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(server) }
                         }
                         .swipeActions(edge: .leading) {
@@ -61,13 +67,15 @@ struct ServersScreen: View {
                 Menu("Add", systemImage: "plus") {
                     Button("Nagios Server…", systemImage: "server.rack") { form = ServerFormModel(kind: .nagios) }
                     Button("URL…", systemImage: "globe") { form = ServerFormModel(kind: .url) }
+                    Button("Feed…", systemImage: "list.bullet.rectangle") { form = ServerFormModel(kind: .feed) }
                 }
-                .help("Add a Nagios server or a URL to check")
+                .help("Add a Nagios server, a URL to check or a feed")
             }
         }
         .refreshable { await monitor.refreshAll() }
         .sheet(item: $form) { ServerFormView(model: $0) }
         .onChange(of: monitor.editRequest, initial: true) { openRequestedEdit() }
+        .onChange(of: monitor.linkRequest, initial: true) { openRequestedLink() }
         .alert("Error", isPresented: .constant(errorMessage != nil), presenting: errorMessage) { _ in
             Button("OK") { errorMessage = nil }
         } message: { Text($0) }
@@ -100,7 +108,7 @@ struct ServersScreen: View {
             .buttonStyle(.borderless)
             .tint(server.notifications ? theme.tileGlyph : theme.faint)
             .padding(.top, 4)
-            Toggle("Monitor \(server.name)", isOn: enabledBinding(for: server))
+            Toggle("Enable \(server.name)", isOn: enabledBinding(for: server))
                 .labelsHidden()
                 .tint(.pollyAccent)
         }
@@ -115,6 +123,10 @@ struct ServersScreen: View {
             }
             do { try monitor.setNotifications(enabled, for: server) } catch { errorMessage = error.localizedDescription }
         }
+    }
+
+    private func setPaused(_ paused: Bool, for server: NagiosServer) {
+        do { try monitor.setPaused(paused, for: server) } catch { errorMessage = error.localizedDescription }
     }
 
     private func enabledBinding(for server: NagiosServer) -> Binding<Bool> {
@@ -140,12 +152,23 @@ struct ServersScreen: View {
         edit(server)
     }
 
+    /// An "Add to Polly" link: the filled-in add form, the source the user already has, or why it can't be used.
+    private func openRequestedLink() {
+        guard let request = monitor.linkRequest, form == nil else { return }
+        monitor.linkRequest = nil
+        switch request {
+        case .add(let link): form = ServerFormModel(link: link)
+        case .existing(let id): if let server = monitor.servers.first(where: { $0.id == id }) { edit(server) }
+        case .invalid(let message): errorMessage = message
+        }
+    }
+
     private func delete(_ server: NagiosServer) {
         do { try monitor.delete(server) } catch { errorMessage = error.localizedDescription }
     }
 }
 
-/// Where passwords are kept and the debug log.
+/// Where passwords are kept, iCloud sync and the debug log.
 struct PhoneSettingsScreen: View {
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.pollyTheme) private var theme
@@ -163,6 +186,14 @@ struct PhoneSettingsScreen: View {
                     .foregroundStyle(theme.muted)
             }
             Section {
+                Toggle("Sync sources with iCloud", isOn: syncBinding)
+                    .listRowBackground(theme.surface)
+            } footer: {
+                Text(SourceSync.settingText(on: monitor.syncWithICloud, passwordStorage: monitor.passwordStorage,
+                                            error: monitor.syncError))
+                    .foregroundStyle(theme.muted)
+            }
+            Section {
                 Toggle("Log server traffic", isOn: debugLogBinding)
                     .listRowBackground(theme.surface)
             } footer: {
@@ -176,6 +207,12 @@ struct PhoneSettingsScreen: View {
             Section("About Polly") {
                 Text(AppRelease.versionLabel(info: Bundle.main.infoDictionary ?? [:]))
                     .listRowBackground(theme.surface)
+                if let line = BuildInfo.current.localBuildLine() {
+                    Text(line)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(theme.muted)
+                        .listRowBackground(theme.surface)
+                }
                 NavigationLink("What's New") { WhatsNewView() }
                     .listRowBackground(theme.surface)
             }
@@ -198,6 +235,14 @@ struct PhoneSettingsScreen: View {
             } catch {
                 errorMessage = "Could not move passwords: \(error.localizedDescription)"
             }
+        }
+    }
+
+    private var syncBinding: Binding<Bool> {
+        Binding {
+            monitor.syncWithICloud
+        } set: { sync in
+            do { try monitor.setSyncWithICloud(sync) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
         }
     }
 

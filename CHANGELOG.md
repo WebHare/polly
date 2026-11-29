@@ -7,6 +7,14 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 ### Added
 
 - Ignore a host from a problem row or choose it from the source’s host list in Settings → Ignored Hosts. Restore it there to see its problems and receive notifications again.
+- Feeds: a new source type that shows what a server lists as needing attention, such as SLA tickets, as
+  problems next to Nagios and URLs. The JSON format is described in `doc/feed-format.md`.
+- "Add to Polly" links (`polly-monitor://add?…`) let web applications open Polly's add form, filled in. See
+  `doc/add-to-polly.md`.
+- On a Mac, a feed can be a JSON file: choose it with **Browse…**. The source says when the file last changed,
+  and counts as stale when it hasn't changed for 15 minutes (adjustable), in case whatever writes it stopped.
+- Sources can authenticate with a custom header, such as `X-API-Key` or `Authorization: Bearer …`, instead of
+  a username and password.
 - Click a source in macOS Settings to see its live status, problems and check details. Source rows now show status or connection errors, with a separate edit button.
 
 - A locally buildable Linux container and Docker Compose setup for the web dashboard, with private
@@ -21,11 +29,24 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 - Edit a source: double-click it or use **Edit…** in its context menu on macOS; tap it on iPhone and iPad.
 - Duplicate a source to add a similar one: **Duplicate…** in its context menu, or swipe right on iPhone and iPad.
 - **Edit source…** on the "Polly can't reach" screen opens the form for that source.
+- Click a source in the macOS menu bar panel to see when it was last refreshed and when it refreshes next, and
+  to turn the Nagios server's own notifications on or off for everyone (after a confirmation).
+- A source line says "notifications off" when its Nagios server sends no notifications at all.
+- Sources follow you to your other Macs, iPhones and iPads through iCloud, with their passwords through iCloud
+  Keychain. On by default; turn it off with **Sync sources with iCloud** in the settings. Pausing and
+  notifications stay per device.
+- Pause a source with **Check in Polly** in its detail in the menu bar panel (or **Pause** in its context menu).
+  A paused source stays listed but isn't checked or counted, and the menu bar icon shows a pause sign with the
+  number of paused sources. Pausing survives a restart.
 
 ### Changed
 
+- The source switch in Settings now disables a source: it disappears from the menu bar panel and the Problems tab
+  instead of showing as paused.
+- The Nagios notification switch in a source's detail says more clearly that it affects every user of that Nagios.
 - Local macOS Debug and Release builds can share a fixed signing identity through an optional local configuration, avoiding repeated Keychain prompts after ad-hoc rebuilds.
 - Local macOS Debug builds are named **Polly DEV** and carry a yellow **DEV** ribbon on their app icon.
+- The menu bar panel's footer no longer says when the sources were last checked; each source's detail does.
 
 - Explain the ideas for shared on-call duties, escalation and billing in the macOS Team placeholder.
 - The Nagios servers and URLs Polly watches are now called sources, so they can't be mistaken for the

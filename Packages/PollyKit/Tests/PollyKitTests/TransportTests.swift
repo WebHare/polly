@@ -93,12 +93,14 @@ final class Box<Value>: @unchecked Sendable {
     }
 }
 
-private func statusJSON(for request: URLRequest, problems: String = "{}", hostsUp: Int = 1) -> StubProtocol.Response {
+func statusJSON(for request: URLRequest, problems: String = "{}", hostsUp: Int = 1,
+                        notifications: Bool? = nil) -> StubProtocol.Response {
     let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "query" }?.value
     let data = switch query {
     case "hostcount": #"{"count":{"up":\#(hostsUp),"down":0,"unreachable":0,"pending":0}}"#
     case "servicecount": #"{"count":{"ok":\#(hostsUp),"warning":0,"critical":0,"unknown":0,"pending":0}}"#
     case "hostlist": #"{"hostlist":{}}"#
+    case "programstatus": #"{"programstatus":{"version":"4.5.14"\#(notifications.map { ",\"enable_notifications\":\($0)" } ?? "")}}"#
     default: #"{"servicelist":\#(problems)}"#
     }
     return .init(body: #"{"result":{"type_code":0},"data":\#(data)}"#)
@@ -107,7 +109,7 @@ private func statusJSON(for request: URLRequest, problems: String = "{}", hostsU
 /// The stub handler is shared state, so everything that uses it runs one test at a time.
 @Suite(.serialized)
 struct TransportTests {
-    private let server = NagiosServer(name: "Prod", baseURL: URL(string: "https://nagios.test")!, username: "alice",
+    let server = NagiosServer(name: "Prod", baseURL: URL(string: "https://nagios.test")!, username: "alice",
                                       notifications: true)
     private let target = ServiceProblem(host: "web1", service: "HTTP", severity: .critical)
     private var client: NagiosClient { NagiosClient(server: server, password: "s3cret", session: StubProtocol.session()) }
@@ -148,11 +150,109 @@ struct TransportTests {
         #expect(failed.entries.isEmpty)
         #expect(failed.lastFetched == nil)
 
-        try model.setEnabled(false, for: server)
+        try model.setPaused(true, for: server)
         #expect(model.summary(for: server.id).isPaused)
         #expect(model.summary(for: server.id).screen == .waiting)
+        #expect(model.servers[0].pausedSince != nil)
+        try model.setEnabled(false, for: server)
+        #expect(model.summary(for: server.id).allDisabled)
+        #expect(model.summary(for: server.id).screen == .empty)
         try model.delete(server)
         #expect(model.summary(for: server.id).screen == .empty)
+    }
+
+    /// A paused source is not polled and keeps the time of its last answer; resuming checks it right away.
+    @MainActor @Test func pausingStopsPollingUntilResumed() async throws {
+        let requests = Box(0)
+        StubProtocol.handler = { request in
+            requests.value += 1
+            return statusJSON(for: request, problems: #"{"web1":{"Disk":{"status":4}}}"#, hostsUp: 3)
+        }
+        defer { StubProtocol.handler = nil }
+        let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
+        try store.add(server, password: "test-password")
+        let model = MonitorModel(store: store, session: StubProtocol.session())
+        await model.refreshAll()
+        let answered = try #require(model.lastSuccesses[server.id])
+
+        try model.setPaused(true, for: server)
+        #expect(model.states[server.id] == nil)
+        #expect(model.lastSuccesses[server.id] == answered)
+        let before = requests.value
+        await model.refreshAll()
+        await model.refresh(server)
+        #expect(requests.value == before)
+        #expect(model.summary.paused == 1)
+        #expect(model.summary.entries.isEmpty)
+
+        try model.setPaused(false, for: server)
+        #expect(model.servers[0].pausedSince == nil)
+        await model.refreshAll()
+        #expect(requests.value > before)
+        #expect(model.summary.entries.map(\.problem.host) == ["web1"])
+    }
+
+    /// Two devices with one iCloud: a shared key-value store, and a shared credential store as iCloud Keychain.
+    @MainActor @Test func sourcesFollowAcrossDevicesThroughICloud() async throws {
+        let cloud = FakeCloudStore()
+        let keychain = InMemoryCredentialStore()
+        let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: keychain), session: OfflineProtocol.session())
+        let phone = MonitorModel(store: try ServerStore(fileURL: nil, credentials: keychain), session: OfflineProtocol.session())
+        mac.connectCloud(cloud)
+        phone.connectCloud(cloud)
+
+        try mac.add(server, password: "pw")
+        phone.cloudDidChange()
+        #expect(phone.servers.map(\.id) == [server.id])
+        #expect(phone.servers[0].name == "Prod")
+        #expect(try phone.store.password(for: server.id) == "pw")
+        // The bell is per device: a source arriving from iCloud starts without one.
+        #expect(!phone.servers[0].notifications)
+
+        // Pausing stays on the device; disabling is shared.
+        try phone.setPaused(true, for: phone.servers[0])
+        try phone.setEnabled(false, for: phone.servers[0])
+        mac.cloudDidChange()
+        #expect(!mac.servers[0].isPaused)
+        #expect(!mac.servers[0].enabled)
+
+        try mac.delete(mac.servers[0])
+        phone.cloudDidChange()
+        #expect(phone.servers.isEmpty)
+    }
+
+    @MainActor @Test func aDeviceWithSyncOffKeepsItsListToItself() async throws {
+        let cloud = FakeCloudStore()
+        let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore()),
+                               session: OfflineProtocol.session())
+        try mac.setSyncWithICloud(false)
+        mac.connectCloud(cloud)
+        try mac.add(server, password: nil)
+        #expect(cloud.values.isEmpty)
+        // Turning it on shares the list.
+        try mac.setSyncWithICloud(true)
+        #expect(!cloud.values.isEmpty)
+    }
+
+    /// A device that joins keeps its own copy of a source under the ID from iCloud, with its password.
+    @MainActor @Test func joiningAdoptsTheIDFromICloudAndKeepsThePassword() async throws {
+        let cloud = FakeCloudStore()
+        let mac = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore()),
+                               session: OfflineProtocol.session())
+        mac.connectCloud(cloud)
+        try mac.add(server, password: "mac-pw")
+
+        let phoneStore = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
+        var mine = server
+        mine.id = UUID()
+        mine.name = "Prod on the phone"
+        try phoneStore.add(mine, password: "phone-pw")
+        let phone = MonitorModel(store: phoneStore, session: OfflineProtocol.session())
+        phone.connectCloud(cloud)
+        #expect(phone.servers.map(\.id) == [server.id])
+        #expect(phone.servers[0].notifications)
+        #expect(try phone.store.password(for: server.id) == "phone-pw")
+        #expect(try phone.store.password(for: mine.id) == nil)
     }
 
     @Test func preparingOnlyReadsAndSubmittingPostsOnce() async throws {
@@ -199,6 +299,79 @@ struct TransportTests {
         await #expect(throws: BackendError.self) { try await command.submit(CommandInput(author: "a", comment: "c")) }
     }
 
+    @Test func statusCarriesTheProgramWideNotificationSwitch() async throws {
+        StubProtocol.handler = { statusJSON(for: $0, notifications: false) }
+        defer { StubProtocol.handler = nil }
+        #expect(try await client.fetchStatus().notificationsEnabled == false)
+    }
+
+    /// Turning notifications off fetches the form for cmd_typ 11 and posts it exactly once.
+    @Test func switchingNotificationsFetchesTheFormAndPostsOnce() async throws {
+        let requests = Box<[URLRequest]>([])
+        let bodies = Box<[String]>([])
+        StubProtocol.handler = { request in
+            requests.value.append(request)
+            guard request.httpMethod == "POST" else {
+                return .init(body: "<form method='post' action='cmd.cgi'>\n<INPUT TYPE='hidden' NAME='nagFormId' VALUE='tok'\n"
+                    + "<tr><td><INPUT TYPE='HIDDEN' NAME='cmd_typ' VALUE='11'><INPUT TYPE='HIDDEN' NAME='cmd_mod' VALUE='2'></td></tr>")
+            }
+            bodies.value.append(StubProtocol.body(of: request))
+            return .init(body: "<div class='infoMessage'>Your command request was successfully submitted to Nagios for processing.</div>")
+        }
+        defer { StubProtocol.handler = nil }
+
+        #expect(client.capabilities.contains(.monitorNotifications))
+        try await client.setNotificationsEnabled(false)
+        #expect(requests.value.map(\.httpMethod) == ["GET", "POST"])
+        #expect(requests.value[0].url?.absoluteString == "https://nagios.test/nagios/cgi-bin/cmd.cgi?cmd_typ=11")
+        #expect(requests.value[1].url?.absoluteString == "https://nagios.test/nagios/cgi-bin/cmd.cgi")
+        #expect(bodies.value == ["cmd_mod=2&cmd_typ=11&nagFormId=tok"])
+    }
+
+    @Test func switchingNotificationsNeedsTheFormAndAConfirmation() async {
+        let posts = Box(0)
+        StubProtocol.handler = { request in
+            if request.httpMethod == "POST" { posts.value += 1 }
+            return .init(body: "<P><DIV CLASS='errorMessage'>Sorry, but you are not authorized to commit the specified command.</DIV></P>")
+        }
+        defer { StubProtocol.handler = nil }
+        await #expect(throws: BackendError.self) { try await client.setNotificationsEnabled(true) }
+        #expect(posts.value == 0)
+
+        StubProtocol.handler = { request in
+            request.httpMethod == "POST" ? .init(body: "<p>Error: Invalid or missing CSRF cookie!</p>")
+                : .init(body: "<input name='cmd_typ' value='12'><input name='cmd_mod' value='2'>")
+        }
+        await #expect(throws: BackendError.self) { try await client.setNotificationsEnabled(true) }
+    }
+
+    /// Nagios applies the command later, so the switch shows the requested value until the status agrees.
+    @MainActor @Test func monitorNotificationsShowTheRequestUntilNagiosAgrees() async throws {
+        let enabled = Box(true)
+        StubProtocol.handler = { request in
+            if request.url?.lastPathComponent == "cmd.cgi" {
+                return request.httpMethod == "POST"
+                    ? .init(body: "<div class='infoMessage'>Your command request was successfully submitted to Nagios for processing.</div>")
+                    : .init(body: "<input name='cmd_typ' value='11'><input name='cmd_mod' value='2'>")
+            }
+            return statusJSON(for: request, notifications: enabled.value)
+        }
+        defer { StubProtocol.handler = nil }
+
+        let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
+        try store.add(server, password: "s3cret")
+        let model = MonitorModel(store: store, session: StubProtocol.session())
+        await model.refreshAll()
+        #expect(model.sourceDetail(for: server).notifications == .on)
+
+        try await model.setMonitorNotifications(false, for: server)
+        #expect(model.sourceDetail(for: server).notifications == .switching(to: false))
+        enabled.value = false
+        await model.refresh(server)
+        #expect(model.sourceDetail(for: server).notifications == .off)
+        #expect(model.notificationRequests.isEmpty)
+    }
+
     /// Nagios shows an account without permissions an empty installation, which must not look healthy.
     @Test func noHostsAndServicesIsNotHealthy() async {
         StubProtocol.handler = { statusJSON(for: $0, hostsUp: 0) }
@@ -231,7 +404,7 @@ struct TransportTests {
 
         let text = try String(contentsOf: file, encoding: .utf8)
         let lines = text.split(separator: "\n")
-        #expect(lines.count == 4)
+        #expect(lines.count == 5)
         for line in lines {
             #expect((try? JSONSerialization.jsonObject(with: Data(line.utf8))) != nil)
         }
@@ -422,4 +595,26 @@ struct TransportTests {
         await model.refreshAll()
         #expect(received.count == 1)
     }
+}
+
+/// iCloud key-value storage in memory.
+final class FakeCloudStore: CloudKeyValueStore {
+    var values: [String: String] = [:]
+    func string(forKey key: String) -> String? { values[key] }
+    func set(_ value: String?, forKey key: String) { values[key] = value }
+}
+
+/// Fails every request right away, for tests whose models refresh in the background: unlike `StubProtocol`, no
+/// shared handler that a later test could receive those requests on.
+final class OfflineProtocol: URLProtocol {
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
 }

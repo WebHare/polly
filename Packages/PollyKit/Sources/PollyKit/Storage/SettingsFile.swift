@@ -28,6 +28,9 @@ public struct PollySettings: Equatable, Sendable {
     public var debugLog = false
     /// List a host that is down as one problem, without the problems of the services on it.
     public var hideServicesOnDownHosts = true
+    /// Share the sources (not pause or the bell) with this user's other devices through iCloud, and keep keychain
+    /// passwords in iCloud Keychain.
+    public var syncWithICloud = true
     public var servers: [Server] = []
 
     public init(passwordStorage: PasswordStorage = .keychain, showDockIcon: Bool = false, debugLog: Bool = false,
@@ -82,6 +85,7 @@ public enum SettingsFile {
         settings.showDockIcon = raw.showDockIcon ?? false
         settings.debugLog = raw.debugLog ?? false
         settings.hideServicesOnDownHosts = raw.hideServicesOnDownHosts ?? true
+        settings.syncWithICloud = raw.syncWithICloud ?? true
         if raw.sources != nil, raw.servers != nil {
             throw SettingsFileError(message: "polly.yaml: has both 'sources' and the old 'servers'; merge them into 'sources'")
         }
@@ -96,16 +100,40 @@ public enum SettingsFile {
                 }
                 kind = value
             }
+            if let header = entry.authHeader, let problem = SourceCredentials.problem(withHeaderName: header) {
+                throw SettingsFileError(message: "polly.yaml: source #\(index + 1) has an invalid authHeader: \(problem)")
+            }
+            var pausedSince: Date?
+            if let text = entry.pausedSince {
+                guard let date = ISO8601DateFormatter().date(from: text) else {
+                    throw SettingsFileError(message: "polly.yaml: source #\(index + 1) has an unreadable pausedSince '\(text)'")
+                }
+                pausedSince = date
+            }
+            var bookmark: Data?
+            if let text = entry.bookmark {
+                guard let data = Data(base64Encoded: text) else {
+                    throw SettingsFileError(message: "polly.yaml: source #\(index + 1) has an unreadable bookmark")
+                }
+                bookmark = data
+            }
+            if let minutes = entry.staleAfterMinutes, minutes <= 0 {
+                throw SettingsFileError(message: "polly.yaml: source #\(index + 1) needs a staleAfterMinutes above 0")
+            }
             var server = NagiosServer(
                 id: entry.id.flatMap(UUID.init(uuidString:)) ?? UUID(),
-                name: entry.name ?? url.host() ?? urlText,
+                name: entry.name ?? url.host() ?? url.lastPathComponent,
                 baseURL: url,
                 username: entry.username ?? "",
                 enabled: entry.enabled ?? true,
+                pausedSince: pausedSince,
                 kind: kind,
-                notifications: entry.notifications ?? false
+                notifications: entry.notifications ?? false,
+                authHeader: entry.authHeader
             )
             server.ignoredHosts = Set(entry.ignoredHosts ?? [])
+            server.fileBookmark = bookmark
+            server.staleAfter = entry.staleAfterMinutes.map { TimeInterval($0 * 60) }
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
         }
         return (settings, raw.servers != nil)
@@ -118,8 +146,12 @@ public enum SettingsFile {
             var type: String?
             var url: String?
             var username: String?
+            var authHeader: String?
+            var bookmark: String?
+            var staleAfterMinutes: Int?
             var password: String?
             var enabled: Bool?
+            var pausedSince: String?
             var notifications: Bool?
             var ignoredHosts: [String]?
             var id: String?
@@ -129,6 +161,7 @@ public enum SettingsFile {
         var showDockIcon: Bool?
         var debugLog: Bool?
         var hideServicesOnDownHosts: Bool?
+        var syncWithICloud: Bool?
         var sources: [RawServer]?
         /// The old name of `sources`; read once and rewritten as `sources`.
         var servers: [RawServer]?
@@ -153,6 +186,8 @@ public enum SettingsFile {
             # Where source passwords are kept:
             #   keychain  in the system keychain (recommended)
             #   file      unencrypted, as "password:" entries in this file
+            # A source with "authHeader: <name>" sends its password as the value of that header (for example
+            # X-API-Key, or Authorization with "Bearer <token>" as the password) instead of username and password.
             passwordStorage: \(settings.passwordStorage.rawValue)
 
             # macOS only: show a Dock icon in addition to the menu bar icon.
@@ -164,6 +199,10 @@ public enum SettingsFile {
 
             # Show a host that is down as one problem and leave out the problems of the services on it.
             hideServicesOnDownHosts: \(settings.hideServicesOnDownHosts)
+
+            # Share the sources with your other devices through iCloud, and keep Keychain passwords in iCloud
+            # Keychain. Pausing a source and its notifications stay on this device.
+            syncWithICloud: \(settings.syncWithICloud)
 
 
             """
@@ -181,10 +220,23 @@ public enum SettingsFile {
             out += "    type: \(server.kind.rawValue)\n"
             out += "    url: \(scalar(server.baseURL.absoluteString))\n"
             out += "    username: \(scalar(server.username))\n"
+            if let header = server.authHeader {
+                out += "    authHeader: \(scalar(header))\n"
+            }
             if let password = entry.password {
                 out += "    password: \(scalar(password))\n"
             }
+            if let bookmark = server.fileBookmark {
+                // Base64 is letters, digits, + / and =, which YAML reads as a plain string.
+                out += "    bookmark: \(bookmark.base64EncodedString())\n"
+            }
+            if let staleAfter = server.staleAfter, staleAfter != NagiosServer.defaultStaleAfter {
+                out += "    staleAfterMinutes: \(Int((staleAfter / 60).rounded()))\n"
+            }
             out += "    enabled: \(server.enabled)\n"
+            if let pausedSince = server.pausedSince {
+                out += "    pausedSince: \(ISO8601DateFormatter().string(from: pausedSince))\n"
+            }
             out += "    notifications: \(server.notifications)\n"
             if !server.ignoredHosts.isEmpty {
                 out += "    ignoredHosts:\n"

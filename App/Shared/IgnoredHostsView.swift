@@ -45,8 +45,8 @@ private struct IgnoredSourceHosts: View {
                         .accessibilityLabel("Restore \(name)")
                 }
             }
-            if !server.enabled {
-                Text("Resume this source to choose a host.").foregroundStyle(theme.muted)
+            if !server.isActive {
+                Text("Enable monitoring for this source to choose a host.").foregroundStyle(theme.muted)
             } else if let loadError {
                 Text(loadError).foregroundStyle(theme.muted)
                 Button("Retry") { retry += 1 }
@@ -65,9 +65,9 @@ private struct IgnoredSourceHosts: View {
                 ProgressView("Loading hosts…").controlSize(.small)
             }
         }
-        .onChange(of: server.enabled) { retry += 1 }
+        .onChange(of: server.isActive) { retry += 1 }
         .task(id: retry) {
-            guard server.enabled else { return }
+            guard server.isActive else { return }
             inventory = nil
             loadError = nil
             do {

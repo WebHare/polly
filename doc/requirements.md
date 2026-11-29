@@ -4,14 +4,15 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
 
 ## General
 
-- Polly monitors Nagios servers and websites from macOS (menu bar), iPhone and iPad.
+- Polly monitors Nagios servers, websites and feeds from macOS (menu bar), iPhone and iPad.
   - Requires macOS 14 / iOS 17 or later.
   - Polly polls straight from the device; nothing goes through a Polly server.
-- A user can monitor two types of source:
+- A user can monitor three types of source:
   - Why "source" and not "server": the hosts Polly reports on are servers too, so "server" was ambiguous.
   - **Nagios server**: status is read from the server's Nagios installation (Nagios 4.4 or newer).
   - **URL**: Polly checks a website itself, with no monitoring system behind it.
-  - Everywhere a source is shown, its type ("Nagios" or "URL") is shown next to its name.
+  - **Feed**: a server lists what needs attention (such as SLA tickets) in Polly's JSON feed format.
+  - Everywhere a source is shown, its type ("Nagios", "URL" or "Feed") is shown next to its name.
 - Polly never changes anything on a monitored server, except when the user explicitly confirms an
   acknowledgement or downtime.
 - The screens follow the Polly design, in light and dark.
@@ -25,12 +26,13 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - macOS: **Add** above the source list opens the "Add a source" modal, with a Type control.
     - Cancel closes the modal without saving; adding successfully closes it and updates the list.
     - The form cannot be edited or dismissed while the connection test is running.
-  - iOS: **Add** (a menu: Nagios Server… / URL…) on the Sources tab, or **Add source…** in the empty states; the
-    form opens as a sheet titled "Add Nagios Server" or "Add URL".
+  - iOS: **Add** (a menu: Nagios Server… / URL… / Feed…) on the Sources tab, or **Add source…** in the empty
+    states; the form opens as a sheet titled "Add Nagios Server", "Add URL" or "Add Feed".
   - The URL placeholder and the explanation adapt to the type:
     - Nagios: the `statusjson.cgi` URL that will be read.
     - URL: that the host resolves, that the URL answers and (https only) that the certificate is valid for at
       least two more weeks.
+    - Feed: that it is a JSON feed in Polly's format, read from the URL as entered.
   - The URL comes first in the form, before **Name**.
     - Why: the name, username and password are derived from the URL, so filling it in first fills the rest.
   - Example URLs in the URL field are shown as plain placeholder text, not as links.
@@ -38,6 +40,16 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - **Name** is optional; it defaults to the URL's host name.
   - Username and password are never required. For a URL they are only needed for a page behind HTTP Basic
     authentication.
+  - "Sign in with" chooses **Username & password** (HTTP Basic) or **Custom header**, for every type of source.
+    - With a custom header the user enters the header's name (such as `X-API-Key` or `Authorization`) and its
+      value (such as the key, or `Bearer <token>`); the value is sent with every request instead of Basic
+      authentication.
+      - Why: feeds and proxies in front of a server often take an API key or bearer token, not a login.
+    - The value is a secret: it is stored like a password (keychain or `polly.yaml`), never shown in the debug log,
+      and the name is kept as `authHeader` in `polly.yaml`.
+    - A name that isn't a valid header, or one the connection sets itself (such as `Host` or
+      `Content-Length`), is refused with an explanation.
+    - Pasting a URL with `user:pass@` switches back to username and password.
   - On macOS the form says where the password will be stored (keychain or `polly.yaml`).
 - The URL field is paste-friendly:
   - Pasting `https://user:pass@host/...` moves the (percent-decoded) username and password into their own
@@ -46,7 +58,7 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - The fragment is always removed.
   - Nagios: query and anything from `/nagios` onwards are removed, so a pasted link to the Nagios web UI just
     works. The user enters the base URL; Polly appends `/nagios/cgi-bin/statusjson.cgi`.
-  - URL: the path and query are kept as entered.
+  - URL and feed: the path and query are kept as entered.
 - Adding a source tests the connection first.
   - **Test connection** can also be run on its own before adding; changing the URL or type resets the result.
   - A failed test shows the error with **Add anyway** (and **Retry** on iOS).
@@ -74,17 +86,51 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - The source list also shows the latest status or connection error.
   - The detail shows only this source, with host and service totals, problems grouped by severity, and the time of its last successful check.
   - Clicking a problem opens its check output and existing actions; **Refresh** checks this source again.
-  - Loading, paused and unreachable sources are distinguished from a source with no problems.
+  - Loading, paused, disabled and unreachable sources are distinguished from a source with no problems.
 - The user can duplicate a source to add a similar one without typing everything again.
   - macOS: **Duplicate…** in the context menu. iOS: **Duplicate…** in the context menu, or swipe right.
   - Opens the add form prefilled with the source's type, URL, username, password and bell; the name gets
     " copy" appended (or stays empty when it was just the host). The copy is a new source, switched on.
+- A web page can offer an "Add to Polly" link (`polly-monitor://add?type=…&url=…`), described in
+  [add-to-polly.md](add-to-polly.md), on macOS, iPhone and iPad.
+  - It opens the add form filled in with the type, URL, name, username or sign-in header; macOS opens the
+    Settings window on the Sources pane, iOS the Sources tab.
+  - It never adds a source by itself: the user sees the form, enters the password or header value, tests and
+    adds.
+    - Why: any web page can open such a link.
+  - A link with a password, token or other secret, or a URL with `user:password@`, is refused with an
+    explanation.
+    - Why: links end up in browser history, server logs and screenshots.
+  - Only `http` and `https` URLs are accepted, so a web page can't point Polly at files on the computer.
+  - Unknown types, invalid header names and links longer than 2048 characters are refused with the reason;
+    unknown parameters are ignored.
+  - When the user already has a source with the same type, URL and username, Polly shows it instead (macOS:
+    its status; iOS: its edit form).
+  - The scheme is `polly-monitor`, not `polly`, which other apps may claim.
+  - Not handled yet: a page can't tell whether Polly is installed ([issue #90](https://github.com/WebHare/polly/issues/90)).
 - New sources are added at the end of the list. The list order is the order in `polly.yaml`; reordering is done
   by editing the file.
 - The user can delete a source (context menu; swipe left on iOS).
 - The user can refresh one source (context menu) or all sources (menu bar panel, pull to refresh on iOS).
-- Each source has an on/off switch to pause monitoring without deleting it.
-  - A paused source shows "Monitoring paused", is not polled and doesn't count towards the overall status.
+- Each source has an on/off switch in Settings to disable it without deleting it (`enabled: false` in
+  `polly.yaml`).
+  - A disabled source shows "Disabled" in Settings, is not polled and is left out of the overview completely, as
+    if it wasn't configured.
+- The user can pause a source: on macOS with **Check in Polly** in its detail in the menu bar panel (see
+  [macOS menu bar](#macos-menu-bar)), or with **Pause** / **Resume** in its context menu in Settings and on
+  iPhone and iPad.
+  - Why both: disabling is a setting ("I don't want this source here"); pausing is for now ("stop bothering me
+    about this one for a while") and stays visible, so it isn't forgotten.
+  - A paused source is not polled, its problems are not listed or counted and it sends no notifications.
+  - It stays in the overview's source list with a pause icon and "Paused since 15:30 · not checked" (with the
+    date when it was paused on another day).
+  - The pause is saved (`pausedSince` in `polly.yaml`) and survives a restart.
+    - Why: quitting Polly must not quietly resume a source that was paused because it was noisy; the menu bar
+      icon keeps it from being forgotten.
+  - Resuming checks the source right away; that first answer doesn't notify, like a source that is turned on
+    again.
+  - Pausing only affects Polly on this device, not the monitoring system or other users.
+  - A disabled source can't be paused; a source that is both is just disabled.
 - On macOS, iPhone and iPad, **Settings → Ignored Hosts** lists ignored host names per source and lets the user choose a host from the source or restore an ignored host.
   - The choices are alphabetical, include healthy hosts and omit hosts already ignored on that source.
   - The context menu of a problem row can ignore its host directly.
@@ -98,14 +144,15 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
       and is written in its status color.
   - "Unreachable · <error>" in red when it can't be read; its URL while it is loading for the first time.
 - The icon in front of a source only says whether Polly can reach it: a green check when it answers,
-  a red error icon when it can't be reached, a pause icon when it is paused, a spinner while loading.
+  a red error icon when it can't be reached, a pause icon when it is paused, a minus icon when it is disabled,
+  a spinner while loading.
   - Problems on the hosts and services it monitors never change that icon; they show in the state line.
     *Why:* a red icon for one critical service made healthy monitors look unreachable.
 
 ## Overview
 
 The overview is the macOS menu bar panel and the iOS Problems tab. Both show the same summary of all enabled
-sources.
+sources that are not paused.
 
 - Problems (warning, critical and unknown services, and hosts that are down or unreachable) of all sources are
   grouped by severity: critical, then warning, then unknown; newest first within a group.
@@ -131,7 +178,8 @@ sources.
   - "Polly is checking your sources" before the first answer, or "Polly is not watching: all sources are
     paused".
   - "Polly is quiet. Go back to sleep." when everything answered and is fine.
-  - "Polly has nothing to watch yet" without sources.
+  - "Polly has nothing to watch yet" without sources, or "Polly has nothing to watch: all sources are
+    disabled".
 - Which screen is shown:
   - **Problems** when there is a problem or a host is down.
     - A host can be down while none of its services is listed as a problem; that still counts.
@@ -141,7 +189,8 @@ sources.
     sources are paused.
     - Why: nothing checked is not the same as nothing wrong; it must never look like "all is well".
   - **All quiet** with the number of hosts and services that are fine and when Polly checks again.
-  - **Empty** without sources, with **Add source…**.
+  - **Empty** without sources, with **Add source…**; when every source is disabled, how to turn one on, with
+    **Settings…** on macOS.
 - A source that can't be reached counts as unreachable in the mood, even when other sources are fine.
 
 ## macOS menu bar
@@ -159,15 +208,35 @@ sources.
   - Warning: a warning triangle and the number of warnings.
   - Unreachable: a faded Polly with the number of unknowns, or "?".
   - Otherwise just Polly. The non-critical icons adapt to a light or dark menu bar.
+  - When sources are paused, a pause sign and the number of paused sources follow, in every state; with a
+    critical problem it sits outside the red pill.
+    - When every source is paused there is nothing special: just Polly with the pause sign and number.
+    - Why: a paused source is easy to forget; the icon is always in sight.
 - The panel shows the overview, the list of sources with their state, and **Refresh**, **Settings…** and
   **Quit**.
-  - The footer says when the last check was ("Checked 14 s ago"), or "Retrying in 46 s" when unreachable.
+  - It lists the enabled sources; disabled ones are left out, paused ones show their pause icon and line.
+  - The footer says "Retrying in 46 s" when a source is unreachable, "Checking…", "Paused", "No sources" or
+    "All sources disabled"; it
+    doesn't say when the sources were last checked.
+    - Why: with several sources one time for all of them says little, and an indicator that only matters when
+      something is wrong doesn't belong in the footer. Each source's detail shows its own last refresh.
   - It sizes to its content up to about a quarter of the screen height, then scrolls.
   - The user can resize it by dragging; that size is remembered, and **Fit** returns to automatic sizing.
 - Clicking a problem slides the panel to its detail (see [Problem detail](#problem-detail)).
   - "‹ Problems" (or Escape) goes back; "2 of 6" with up/down buttons (or the arrow keys) steps through the
     problems without going back.
   - Why in the panel, not a window: the menu bar panel closes as soon as it loses focus.
+- Clicking a source slides the panel to the source detail; "‹ Back" (or Escape) goes back.
+  - It shows the source's name, type, URL, state line, when Polly last refreshed it ("14 s ago", or "Failed
+    1 min ago · last answer 10 min ago") and when it refreshes next.
+  - **Check in Polly** pauses or resumes the source (see [Sources](#sources)).
+    - Its text says that it only affects Polly on this device, so it can't be mistaken for the monitoring
+      system's notification switch below it.
+    - While paused: "Last refresh" keeps counting from the last answer before the pause, there is no next
+      refresh, and the notification switch is greyed out with "Unknown while paused", as Polly doesn't read
+      the status that holds it.
+  - For a source whose monitoring system reports it (Nagios), a switch turns that system's own notifications
+    on or off (see [Notifications on the monitoring system](#notifications-on-the-monitoring-system)).
 - The Settings window has a sidebar with Sources, Alerts, Team, Account and About Polly.
   - **Sources**: the source list (switch, bell, edit, duplicate, refresh, delete), the Add button and the advanced
     settings (see [Settings and storage](#settings-and-storage)).
@@ -195,9 +264,11 @@ sources.
 - Shows the check output and long output (selectable).
 - Shows the duration with its start time, how long ago the last check was, and when the next check is.
   - A value the server didn't send is shown as "Unknown".
-- Shows the actions the source type supports (Nagios: all of them; URL: none).
+- Shows the deadline ("in 6d" / "2h overdue", with the date) and the extra facts a feed sends for an item.
+- Shows the actions the source type supports (Nagios: all of them; URL: none; feed: only opening it).
   - **Acknowledge…** (disabled when already acknowledged) and **Schedule downtime…**.
   - **Open in Nagios**: the check's page in the Nagios web UI; the host's page for a host problem.
+  - **Open in browser** (feed): the item's own page, or the feed's page when the item has none.
   - **Related link**: the action or notes link configured for the check.
   - If the password can't be read, the detail says why instead of showing no actions.
 - The password is only read when a problem is opened.
@@ -249,7 +320,7 @@ sources.
 ## Nagios monitoring
 
 - Every enabled source is polled every 60 seconds, all sources in parallel.
-  - A result that arrives after the source was paused or deleted is discarded.
+  - A result that arrives after the source was paused, disabled or deleted is discarded.
   - When a poll and a manual refresh overlap, the answer of the refresh started last wins, whichever arrives
     first.
   - A server that refuses the connection must not crash the app.
@@ -283,6 +354,45 @@ sources.
   - Except when a username or password is configured: credentials are never sent to a server with an untrusted
     certificate, and HTTP reports that as the reason it didn't connect.
 
+## Feeds
+
+- A feed is a JSON document at a URL, in the format described in [feed-format.md](feed-format.md), that lists the
+  items that need attention.
+  - Why: things that aren't checks, such as SLA tickets in the WebHare portal, need attention too; the server
+    that knows them publishes the list, and Polly needs no knowledge of tickets.
+- The server decides what is wrong and how bad it is: every listed item is a problem with its own severity
+  (critical, warning or unknown). Items that are fine are only counted.
+  - Why: the deadlines and priorities are business rules of the server; when it raises an item's severity as a
+    deadline nears, Polly notifies about it like any severity change.
+- An item is shown like a service: its group where the host goes, its title where the service goes, its summary
+  and details as the check output, its age since it got its current severity, and ACK when acknowledged.
+- The source line counts with the feed's own word: "16 tickets OK", or "16 tickets, 1 crit, 1 warn". The
+  all-quiet screen counts feed items separately from hosts and services ("10 hosts, 20 services and 16 items OK").
+- Items are told apart by their id, so a renamed item is the same problem and doesn't notify again.
+- Feeds are read-only: no acknowledgements, downtimes or monitoring notification switch.
+- Only http and https links of a feed are opened; other links are ignored.
+  - Why: a feed must not make Polly open files or other apps.
+- A feed Polly can't use makes the source unreachable with the reason: not JSON, an unknown format version
+  (asking the user to update Polly), a missing or invalid field (naming the item), a duplicate id, or the feed's
+  own `error` message. An item with a mistake is not quietly left out.
+- Redirects are not followed, so the credentials stay with the server that was entered.
+- The web service does not support feeds yet; it stays Nagios-only.
+- On macOS a feed can also be a JSON file on the Mac, written by a script or another program.
+  - **Browse…** next to the URL field (type Feed) chooses the file; the URL becomes its `file:///…` address.
+    - Choosing it gives Polly a lasting permission to read that file, kept with the source in `polly.yaml`.
+      Typing or changing the path by hand drops that permission: Polly then asks to choose the file with
+      Browse… again.
+    - Why: the app is sandboxed and may only read files the user picked.
+  - A file has no sign-in, so the form hides it; the name defaults to the file name.
+  - The file is read every 60 seconds, with the same format and checks as a feed from a server.
+  - The source line says when the file last changed: "16 tickets, 1 warn · updated 3 min ago".
+  - A file that hasn't changed for longer than its limit (15 minutes by default, adjustable per source in the
+    form) is stale: the source counts as unreachable with "The file hasn't changed for 4 h (the limit is 30
+    min). Is whatever writes it still running?".
+    - Why: when the script writing the file dies, the file stays as it was and would keep saying all is well.
+  - A missing or unreadable file makes the source unreachable with the reason.
+  - Mac only: iPhone and iPad don't offer it and can't read it, and the web service only takes Nagios sources.
+
 ## Notifications
 
 - Notifications are per source and off by default.
@@ -304,6 +414,29 @@ sources.
   problem as new once it is back.
 - Caveat: notifications only happen while Polly is polling. On iOS that is only while it is in the foreground;
   there is no push.
+
+## Notifications on the monitoring system
+
+- Every source line says "notifications off" (with a warning icon) when the monitoring system itself sends no
+  notifications.
+  - Why: once switched off it is easy to forget, and then nobody hears about problems.
+- The source detail (macOS panel) has a switch for the monitoring system's own notifications (Nagios: the
+  program-wide "notifications enabled" setting).
+  - This is not Polly's bell: it turns off the notifications the monitoring system sends to all its contacts,
+    for every host and service, not just the user's.
+  - Its label ("Nagios notifications for everyone") and its text say that it affects every user of that
+    monitoring system, whether it is on or off.
+  - Turning it off asks for confirmation first, inside the panel, explaining that it affects everyone. Turning it
+    on doesn't ask.
+  - The command is sent once and never retried; a failure is shown under the switch.
+  - Once Nagios accepts the command the switch shows the new position with "Turning off… waiting for Nagios to
+    report the change" until the status agrees, at most 150 seconds; after that it shows what Nagios reports.
+    - Why: Nagios applies the command and rewrites its status file only after a while
+      (`status_update_interval`).
+  - The switch is only shown when the source answers and reports the setting; it is disabled for a source
+    type that can't change it.
+  - The Nagios user needs `authorized_for_system_commands` in `cgi.cfg`; otherwise Nagios refuses the change
+    and Polly shows its error.
 
 ## Settings and storage
 
@@ -328,6 +461,32 @@ sources.
     **Show Log in Finder** on macOS.
     - Credentials never reach the log.
     - At 5 MB the log is moved to `polly-debug.log.1` and started anew.
+- The sources follow the user's other devices through iCloud ("Sync sources with iCloud", on by default; in the
+  Advanced settings on macOS and the Settings tab on iOS).
+  - Shared: each source's name, type, URL, username, whether it is disabled, and the order of the list.
+    Adding, editing, disabling, deleting and reordering (by editing `polly.yaml`) on one device shows on the
+    others.
+  - Not shared: pausing and the notification bell, which are per device, and the app settings (password
+    storage, Dock icon, traffic log, this switch itself).
+    - Why: pausing on the Mac shouldn't silence the phone, and a phone may want notifications a Mac doesn't.
+    - A source that arrives from another device has its bell off.
+  - Passwords stored in the keychain go to iCloud Keychain, so the other devices have them too. Passwords
+    stored in `polly.yaml` are not shared; the source arrives without one.
+    - Polly finds passwords in either place, so turning sync off or on never loses one; they move to match.
+  - A device that joins merges its own sources with those in iCloud. A source with the same type, URL and
+    username is the same source, so nothing is listed twice; it keeps this device's pause and bell, and the
+    name from iCloud.
+  - Changes on two devices to different sources are both kept. When both changed the same source, the change
+    that reached iCloud last wins. A source that one device deleted and another changed is kept.
+    - Why: a lost change is worse than a source that has to be deleted again.
+  - A source that arrives, or that points at another server now, is checked right away; its first answer
+    doesn't notify.
+  - Turning sync off keeps this device's list as it is and stops sharing it; turning it on again merges like a
+    joining device.
+  - When syncing fails, the text under the switch says why. A list in iCloud written by a newer Polly is left
+    alone.
+  - Development builds share a list of their own, separate from the released app's.
+  - Builds signed without iCloud (the Developer ID download, local builds without a profile) don't sync.
 - The menu bar panel size is window state, not a setting, and is not stored in `polly.yaml`.
 
 ## Web service
@@ -378,7 +537,8 @@ sources.
 - The operator supplies a separate, absolute configuration path through `POLLY_CONFIG`.
   - The file is read once at startup and never rewritten. Restart to apply changes.
   - The list uses `sources:`. Legacy `servers:` is accepted without rewriting; combining both is an error.
-  - Only `passwordStorage: file` and Nagios sources are accepted, including paused entries.
+  - Only `passwordStorage: file` and Nagios sources are accepted. Disabled entries are left out; paused
+    entries are listed as paused. A source with `authHeader` sends its password in that header.
   - HTTP(S) addresses must have a host and contain no embedded credentials or fragment. Pasted Nagios UI
     paths are normalized using the same endpoint rules as the native form.
   - Missing or invalid files, duplicate server IDs and unsupported settings prevent startup with a message
@@ -426,6 +586,13 @@ Drawn from the design and tagged as such, but without function:
 ## Versions and updates
 
 - The app shows its version and build number from the same values used to build it.
+- A local build (built on a developer's machine) shows its build number, build date and time (in the local time
+  zone) and version in a small line: at the bottom of the macOS panel, and under the version in Settings on
+  iPhone and iPad.
+  - *Why:* so a developer can see at a glance whether they are running an up-to-date local build or the App
+    Store version.
+  - TestFlight and App Store builds don't show this line.
+  - The build date is when the app's program file was last built.
 - **What's New** works offline and lists the changelog newest first.
   - Release builds show published version sections only; development builds also show unreleased entries.
 - Polly is distributed through TestFlight and the App Store on macOS, iPhone and iPad.

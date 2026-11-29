@@ -49,7 +49,22 @@ jobs:
       - name: Test PollyKit and PollyWeb with real HTTP on Linux
         run: python3 scripts/test-linux.py
 
+      # The default Docker builder can't export a layer cache; a docker-container builder can.
+      - uses: docker/setup-buildx-action@v4
+        id: buildx
+      # Exposes the Actions cache token and URL that the type=gha cache backend needs to run steps.
+      - uses: crazy-max/ghaction-github-runtime@v4
+
       - name: Build and test the distributable image through Compose
+        env:
+          # docker build otherwise keeps using the default builder, which can't export a cache.
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+          # mode=max also caches the build stage, whose dependency layer saves most of the release build.
+          # --load makes the image available to Compose, as the docker-container builder keeps it otherwise.
+          POLLY_TEST_BUILD_FLAGS: >-
+            --load
+            --cache-from type=gha,scope=container-${{ runner.arch }}
+            --cache-to type=gha,mode=max,scope=container-${{ runner.arch }}
         run: python3 scripts/test-container.py
 
   web:
@@ -69,10 +84,10 @@ jobs:
 
   # Runs in parallel with linux and web; the build job below gates merging on all three.
   macos:
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       # Developer ID signing and notarization only happen when these secrets are configured
-      # (see README.md, "Continuous integration"). Without them the app is ad-hoc signed.
+      # (see DEVELOPERS.md, "Continuous integration"). Without them the app is ad-hoc signed.
       # The secrets and variables are maintained by WebHare's portal (webhare_portal, data/github-projects.yaml).
       HAS_SIGNING: ${{ secrets.MACOS_CERTIFICATE_P12 != '' && secrets.NOTARY_API_KEY != '' }}
       TEAM_ID: MF6WPNPK5H
@@ -128,6 +143,7 @@ jobs:
           xcodebuild -project Polly.xcodeproj -scheme Polly -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             ENABLE_HARDENED_RUNTIME=YES \
+            POLLY_MACOS_ENTITLEMENTS=App/macOS/Polly.entitlements \
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
             "${SIGNING[@]}" build
           mkdir -p dist

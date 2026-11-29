@@ -4,7 +4,7 @@ import Foundation
 /// and one line with what it reports, each problem count a part of its own so it can carry a status icon.
 public struct ServerLine: Equatable, Sendable {
     public enum Icon: Equatable, Sendable {
-        case paused, loading, reachable, unreachable
+        case disabled, paused, loading, reachable, unreachable
     }
 
     public struct Part: Equatable, Sendable {
@@ -25,17 +25,31 @@ public struct ServerLine: Equatable, Sendable {
 
     public var text: String { parts.map(\.text).joined() }
 
-    public init(server: NagiosServer, state: MonitorModel.ServerState?) {
+    public init(server: NagiosServer, state: MonitorModel.ServerState?, now: Date = .now,
+                timeZone: TimeZone = .current, locale: Locale = .current) {
         tint = nil
         guard server.enabled else {
+            icon = .disabled
+            parts = [Part("Disabled")]
+            return
+        }
+        if let since = server.pausedSince {
             icon = .paused
-            parts = [Part("Monitoring paused")]
+            parts = [Part("Paused since \(DurationFormatting.moment(since, now: now, timeZone: timeZone, locale: locale)) · not checked")]
             return
         }
         switch state {
         case .ok(let status):
             icon = .reachable
             parts = status.summaryParts
+            if let updatedAt = status.updatedAt {
+                append(" · updated \(DurationFormatting.ago(now.timeIntervalSince(updatedAt)))", to: &parts)
+            }
+            // Easy to forget once switched off, and then nobody hears about problems.
+            if status.notificationsEnabled == false {
+                if parts.last?.severity == nil { parts[parts.count - 1].text += " · " } else { parts.append(Part(" · ")) }
+                parts.append(Part("notifications off", .warning))
+            }
         case .failed(let message):
             icon = .unreachable
             parts = [Part("Unreachable · \(message)")]
@@ -44,6 +58,15 @@ public struct ServerLine: Equatable, Sendable {
             icon = .loading
             parts = [Part(server.baseURL.absoluteString)]
         }
+    }
+}
+
+/// Adds plain text to a line, merged with the plain text before it.
+private func append(_ text: String, to parts: inout [ServerLine.Part]) {
+    if let last = parts.last, last.severity == nil {
+        parts[parts.count - 1].text += text
+    } else {
+        parts.append(ServerLine.Part(text))
     }
 }
 
@@ -61,6 +84,18 @@ public extension ServerStatus {
                 parts.append(.init(text, severity))
             }
         }
+        let bad = [(services.critical, "crit", Severity.critical), (services.warning, "warn", .warning),
+                   (services.unknown, "unknown", .unknown)].filter { $0.0 > 0 }
+        if let itemNoun {
+            // "16 tickets OK" / "16 tickets, 1 crit, 1 warn"
+            add("\(services.total) \(itemNoun(services.total))")
+            if bad.isEmpty { add(" OK") }
+            for (count, label, severity) in bad {
+                add(", ")
+                add("\(count) \(label)", severity)
+            }
+            return parts
+        }
         let down = hosts.down + hosts.unreachable
         if down > 0 {
             add("\(hosts.total) hosts, ")
@@ -68,8 +103,6 @@ public extension ServerStatus {
         } else {
             add("\(hosts.total) hosts up")
         }
-        let bad = [(services.critical, "crit", Severity.critical), (services.warning, "warn", .warning),
-                   (services.unknown, "unknown", .unknown)].filter { $0.0 > 0 }
         if bad.isEmpty {
             add(" · \(services.total) services OK")
         } else {

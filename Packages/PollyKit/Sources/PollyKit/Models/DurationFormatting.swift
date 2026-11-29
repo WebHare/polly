@@ -21,6 +21,29 @@ public enum DurationFormatting {
         interval <= 0 ? "due now" : "in \(coarse(interval))"
     }
 
+    /// How far off a deadline is: "in 6d", "2h overdue", or "due now" in the minute it passes.
+    public static func due(_ date: Date, now: Date) -> String {
+        let interval = date.timeIntervalSince(now)
+        if abs(interval) < 60 { return "due now" }
+        return interval > 0 ? "in \(short(interval))" : "\(short(-interval)) overdue"
+    }
+
+    /// A moment in the recent past: "15:30" today, with the date on another day ("26 Nov 2026, 15:30").
+    public static func moment(_ date: Date, now: Date = .now, timeZone: TimeZone = .current,
+                              locale: Locale = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var style = Date.FormatStyle(date: calendar.isDate(date, inSameDayAs: now) ? .omitted : .abbreviated,
+                                     time: .shortened, locale: locale, calendar: calendar, timeZone: timeZone)
+        style.timeZone = timeZone
+        return date.formatted(style)
+    }
+
+    /// A duration in its largest unit: "14 s", "16 min", "2 h".
+    public static func coarseDuration(_ interval: TimeInterval) -> String {
+        coarse(interval)
+    }
+
     private static func coarse(_ interval: TimeInterval) -> String {
         let seconds = Int(max(0, interval))
         if seconds < 60 { return "\(seconds) s" }
