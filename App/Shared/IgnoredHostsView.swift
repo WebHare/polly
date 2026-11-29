@@ -15,6 +15,7 @@ struct IgnoredHostsView: View {
             }
             ForEach(monitor.servers) { server in
                 IgnoredSourceHosts(server: server)
+                    .id(server.baseURL)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -25,7 +26,9 @@ private struct IgnoredSourceHosts: View {
     let server: NagiosServer
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.pollyTheme) private var theme
-    @State private var host = ""
+    @State private var inventory: Set<String>?
+    @State private var loadError: String?
+    @State private var retry = 0
     @State private var errorMessage: String?
 
     var body: some View {
@@ -42,16 +45,36 @@ private struct IgnoredSourceHosts: View {
                         .accessibilityLabel("Restore \(name)")
                 }
             }
-            HStack {
-                TextField("Host name", text: $host).pollyField()
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .onSubmit { save(host, ignored: true) }
-                Button("Ignore") { save(host, ignored: true) }
-                    .buttonStyle(PollyButtonStyle(kind: .primary))
-                    .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if !server.enabled {
+                Text("Resume this source to choose a host.").foregroundStyle(theme.muted)
+            } else if let loadError {
+                Text(loadError).foregroundStyle(theme.muted)
+                Button("Retry") { retry += 1 }
+            } else if let inventory {
+                let choices = server.availableHosts(in: inventory)
+                if choices.isEmpty {
+                    Text("No more hosts to ignore.").foregroundStyle(theme.muted)
+                } else {
+                    Menu("Choose host to ignore…") {
+                        ForEach(choices, id: \.self) { name in
+                            Button(name) { save(name, ignored: true) }
+                        }
+                    }
+                }
+            } else {
+                ProgressView("Loading hosts…").controlSize(.small)
+            }
+        }
+        .onChange(of: server.enabled) { retry += 1 }
+        .task(id: retry) {
+            guard server.enabled else { return }
+            inventory = nil
+            loadError = nil
+            do {
+                let names = try await monitor.backend(for: server).fetchHostNames()
+                if !Task.isCancelled { inventory = names }
+            } catch {
+                if !Task.isCancelled { loadError = error.localizedDescription }
             }
         }
         .padding(14)
@@ -64,7 +87,6 @@ private struct IgnoredSourceHosts: View {
     private func save(_ name: String, ignored: Bool) {
         do {
             try monitor.setIgnored(ignored, host: name, for: server.id)
-            if ignored { host = "" }
         } catch { errorMessage = error.localizedDescription }
     }
 }

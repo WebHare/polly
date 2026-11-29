@@ -85,7 +85,8 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
 - The user can refresh one source (context menu) or all sources (menu bar panel, pull to refresh on iOS).
 - Each source has an on/off switch to pause monitoring without deleting it.
   - A paused source shows "Monitoring paused", is not polled and doesn't count towards the overall status.
-- On macOS, iPhone and iPad, **Settings → Ignored Hosts** lists ignored host names per source and lets the user add or restore a name.
+- On macOS, iPhone and iPad, **Settings → Ignored Hosts** lists ignored host names per source and lets the user choose a host from the source or restore an ignored host.
+  - The choices are alphabetical, include healthy hosts and omit hosts already ignored on that source.
   - The context menu of a problem row can ignore its host directly.
   - Ignore rules persist on this device and match the exact host name within the selected source.
   - The host's own problems and its service problems disappear immediately from problem lists, severity counts, badges and local notifications. Restoring a host immediately shows its latest known problems again.

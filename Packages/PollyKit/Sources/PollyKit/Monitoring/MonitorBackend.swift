@@ -148,6 +148,7 @@ public struct BackendError: LocalizedError, Equatable, Sendable {
 public protocol MonitorBackend: Sendable {
     var capabilities: BackendCapabilities { get }
     func testConnection() async throws
+    func fetchHostNames() async throws -> Set<String>
     func fetchStatus() async throws -> ServerStatus
     /// The page for this check in the monitoring system's web UI, to open in the browser.
     func checkURL(for problem: ServiceProblem) throws -> URL

@@ -46,10 +46,19 @@ public struct URLMonitor: MonitorBackend {
         }
     }
 
-    public func fetchStatus() async throws -> ServerStatus {
+    public func fetchHostNames() throws -> Set<String> {
+        [try hostName()]
+    }
+
+    private func hostName() throws -> String {
         guard let host = url.host(percentEncoded: false), !host.isEmpty else {
             throw BackendError("This URL has no host name.")
         }
+        return host
+    }
+
+    public func fetchStatus() async throws -> ServerStatus {
+        let host = try hostName()
         let started = Date()
         var results: [(service: String, result: CheckResult)] = []
 

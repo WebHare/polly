@@ -6,7 +6,7 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ### Added
 
-- Ignore a host from a problem row or in Settings → Ignored Hosts. Restore it there to see its problems and receive notifications again.
+- Ignore a host from a problem row or choose it from the source’s host list in Settings → Ignored Hosts. Restore it there to see its problems and receive notifications again.
 - Click a source in macOS Settings to see its live status, problems and check details. Source rows now show status or connection errors, with a separate edit button.
 
 - A locally buildable Linux container and Docker Compose setup for the web dashboard, with private

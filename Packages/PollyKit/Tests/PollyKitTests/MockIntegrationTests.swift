@@ -67,6 +67,18 @@ struct MockIntegrationTests {
         try await control("/mock/reset")
     }
 
+    @Test func hostChoicesIncludeHealthyHostsAndReflectIgnoreRules() async throws {
+        try await control("/mock/reset")
+        var source = NagiosServer(name: "mock", baseURL: base, username: "")
+        let inventory = try await client().fetchHostNames()
+        source.ignoredHosts = ["db1.example.com"]
+        #expect(source.availableHosts(in: inventory) == [
+            "backup.example.com", "dns1.example.com", "mail.example.com", "web1.example.com", "web2.example.com"
+        ])
+        source.ignoredHosts.removeAll()
+        #expect(source.availableHosts(in: inventory).contains("db1.example.com"))
+    }
+
     @Test func statusCarriesCheckDetails() async throws {
         try await control("/mock/reset")
         #expect(try await client().fetchStatus().problems.isEmpty)

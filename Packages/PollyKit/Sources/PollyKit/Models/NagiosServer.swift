@@ -30,6 +30,10 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
         self.notifications = notifications
     }
 
+    public func availableHosts(in inventory: Set<String>) -> [String] {
+        inventory.subtracting(ignoredHosts).sorted()
+    }
+
     /// The statusjson.cgi endpoint for this server.
     public var statusJSONURL: URL {
         baseURL.appending(path: "nagios/cgi-bin/statusjson.cgi")
