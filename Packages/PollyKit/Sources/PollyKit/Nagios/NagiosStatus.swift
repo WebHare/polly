@@ -192,20 +192,13 @@ public struct ServerStatus: Equatable, Sendable {
     func excluding(hosts ignored: Set<String>) -> Self {
         var result = self
         result.problems = problems.filter { !ignored.contains($0.host) }
-        // Counts and problem details come from separate requests and may disagree during a transition.
-        for problem in problems where ignored.contains(problem.host) {
-            switch problem.hostState {
-            case .down: result.hosts.down = max(0, result.hosts.down - 1)
-            case .unreachable: result.hosts.unreachable = max(0, result.hosts.unreachable - 1)
-            case nil:
-                switch problem.severity {
-                case .warning: result.services.warning = max(0, result.services.warning - 1)
-                case .critical: result.services.critical = max(0, result.services.critical - 1)
-                case .unknown: result.services.unknown = max(0, result.services.unknown - 1)
-                case .ok: break
-                }
-            }
-        }
+        // Aggregate counts come from separate requests. Only named problems can be attributed to a host.
+        result.hosts.down = result.problems.filter { $0.hostState == .down }.count
+        result.hosts.unreachable = result.problems.filter { $0.hostState == .unreachable }.count
+        let services = result.problems.filter { !$0.isHost }
+        result.services.warning = services.filter { $0.severity == .warning }.count
+        result.services.critical = services.filter { $0.severity == .critical }.count
+        result.services.unknown = services.filter { $0.severity == .unknown }.count
         return result
     }
 

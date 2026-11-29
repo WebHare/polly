@@ -20,6 +20,8 @@ public final class MonitorModel {
     public var states: [UUID: ServerState] {
         var visible = reportedStates
         for server in servers where !server.ignoredHosts.isEmpty {
+            if server.kind == .url, let host = server.baseURL.host(percentEncoded: false),
+               !server.ignoredHosts.contains(host) { continue }
             if case .ok(let status) = reportedStates[server.id] {
                 visible[server.id] = .ok(status.excluding(hosts: server.ignoredHosts))
             }

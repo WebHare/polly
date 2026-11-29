@@ -185,14 +185,13 @@ public final class ServerStore: @unchecked Sendable {
     }
 
     public func setIgnored(_ ignored: Bool, host: String, for id: UUID) throws {
-        let name = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+        guard !host.isEmpty else { return }
         try withSettings { settings in
             guard let index = settings.servers.firstIndex(where: { $0.server.id == id }) else { return }
             if ignored {
-                settings.servers[index].server.ignoredHosts.insert(name)
+                settings.servers[index].server.ignoredHosts.insert(host)
             } else {
-                settings.servers[index].server.ignoredHosts.remove(name)
+                settings.servers[index].server.ignoredHosts.remove(host)
             }
         }
     }
