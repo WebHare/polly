@@ -96,7 +96,7 @@ public enum SettingsFile {
                 }
                 kind = value
             }
-            let server = NagiosServer(
+            var server = NagiosServer(
                 id: entry.id.flatMap(UUID.init(uuidString:)) ?? UUID(),
                 name: entry.name ?? url.host() ?? urlText,
                 baseURL: url,
@@ -105,6 +105,7 @@ public enum SettingsFile {
                 kind: kind,
                 notifications: entry.notifications ?? false
             )
+            server.ignoredHosts = Set(entry.ignoredHosts ?? [])
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
         }
         return (settings, raw.servers != nil)
@@ -120,6 +121,7 @@ public enum SettingsFile {
             var password: String?
             var enabled: Bool?
             var notifications: Bool?
+            var ignoredHosts: [String]?
             var id: String?
         }
 
@@ -184,6 +186,10 @@ public enum SettingsFile {
             }
             out += "    enabled: \(server.enabled)\n"
             out += "    notifications: \(server.notifications)\n"
+            if !server.ignoredHosts.isEmpty {
+                out += "    ignoredHosts:\n"
+                for host in server.ignoredHosts.sorted() { out += "        - \(scalar(host))\n" }
+            }
             // UUIDs are hex and dashes: always safe as a plain scalar.
             out += "    id: \(server.id.uuidString.lowercased())\n"
         }

@@ -169,6 +169,10 @@ struct PhoneSettingsScreen: View {
                 Text("For debugging: writes every request and response, without credentials, to polly-debug.log next to polly.yaml.")
                     .foregroundStyle(theme.muted)
             }
+            Section {
+                NavigationLink("Ignored Hosts") { ScrollView { IgnoredHostsView().padding() } }
+                    .listRowBackground(theme.surface)
+            }
             Section("About Polly") {
                 Text(AppRelease.versionLabel(info: Bundle.main.infoDictionary ?? [:]))
                     .listRowBackground(theme.surface)

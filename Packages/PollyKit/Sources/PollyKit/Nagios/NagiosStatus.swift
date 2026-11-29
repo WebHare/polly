@@ -141,6 +141,26 @@ public struct ServerStatus: Equatable, Sendable {
     public var problems: [ServiceProblem]
     public var fetchedAt: Date
 
+    func excluding(hosts ignored: Set<String>) -> Self {
+        var result = self
+        result.problems = problems.filter { !ignored.contains($0.host) }
+        // Counts and problem details come from separate requests and may disagree during a transition.
+        for problem in problems where ignored.contains(problem.host) {
+            switch problem.hostState {
+            case .down: result.hosts.down = max(0, result.hosts.down - 1)
+            case .unreachable: result.hosts.unreachable = max(0, result.hosts.unreachable - 1)
+            case nil:
+                switch problem.severity {
+                case .warning: result.services.warning = max(0, result.services.warning - 1)
+                case .critical: result.services.critical = max(0, result.services.critical - 1)
+                case .unknown: result.services.unknown = max(0, result.services.unknown - 1)
+                case .ok: break
+                }
+            }
+        }
+        return result
+    }
+
     public var severity: Severity {
         if hosts.down + hosts.unreachable > 0 || services.critical > 0 { return .critical }
         if services.warning > 0 { return .warning }

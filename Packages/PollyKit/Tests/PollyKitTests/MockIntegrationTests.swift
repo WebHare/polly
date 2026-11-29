@@ -31,6 +31,42 @@ struct MockIntegrationTests {
         try await client().fetchStatus().problems.first { $0.host == host && $0.service == service }
     }
 
+    @MainActor @Test func ignoredHostIsLocalToItsSource() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=warning")
+        let settings = try SettingsFile.parse("""
+            passwordStorage: file
+            sources:
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+                notifications: true
+                ignoredHosts: [\(host)]
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+            """)
+        let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore(), initial: settings)
+        let monitor = MonitorModel(store: store)
+        let first = monitor.servers[0]
+        var changes: [ProblemChanges] = []
+        monitor.onProblemChanges = { _, change in changes.append(change) }
+        await monitor.refreshAll()
+        #expect(monitor.summary.count(.warning) == 1)
+        #expect(monitor.summary(for: first.id).screen == .ok)
+        try await control("/mock/sethost?host=\(host)&status=down")
+        await monitor.refresh(first)
+        #expect(monitor.summary(for: first.id).hostsDown == 0)
+        #expect(changes.isEmpty)
+        try monitor.setIgnored(false, host: host, for: first.id)
+        #expect(monitor.summary(for: first.id).hostsDown == 1)
+        await monitor.refresh(first)
+        #expect(changes.isEmpty)
+        try monitor.setIgnored(true, host: host, for: first.id)
+        #expect(monitor.summary(for: first.id).screen == .ok)
+        try await control("/mock/reset")
+    }
+
     @Test func statusCarriesCheckDetails() async throws {
         try await control("/mock/reset")
         #expect(try await client().fetchStatus().problems.isEmpty)

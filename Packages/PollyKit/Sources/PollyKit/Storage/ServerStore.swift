@@ -143,6 +143,11 @@ public final class ServerStore: @unchecked Sendable {
         }
         try withSettings { settings in
             guard let index = settings.servers.firstIndex(where: { $0.server.id == server.id }) else { return }
+            var server = server
+            let previous = settings.servers[index].server
+            if previous.baseURL == server.baseURL && previous.kind == server.kind {
+                server.ignoredHosts = previous.ignoredHosts
+            }
             settings.servers[index] = .init(server: server, password: storage == .file ? Self.nonEmpty(password) : nil)
         }
     }
@@ -152,6 +157,19 @@ public final class ServerStore: @unchecked Sendable {
         try withSettings { settings in
             guard let index = settings.servers.firstIndex(where: { $0.server.id == id }) else { return }
             settings.servers[index].server.enabled = enabled
+        }
+    }
+
+    public func setIgnored(_ ignored: Bool, host: String, for id: UUID) throws {
+        let name = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        try withSettings { settings in
+            guard let index = settings.servers.firstIndex(where: { $0.server.id == id }) else { return }
+            if ignored {
+                settings.servers[index].server.ignoredHosts.insert(name)
+            } else {
+                settings.servers[index].server.ignoredHosts.remove(name)
+            }
         }
     }
 

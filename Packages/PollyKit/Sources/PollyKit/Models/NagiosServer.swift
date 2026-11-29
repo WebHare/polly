@@ -15,6 +15,7 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
     /// When false the server is kept but not polled ("monitoring paused").
     public var enabled: Bool
     public var kind: BackendKind
+    public var ignoredHosts: Set<String> = []
     /// Show local notifications when this server's problems change.
     public var notifications: Bool
 

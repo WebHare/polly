@@ -314,6 +314,7 @@ struct ProblemRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("problem-\(entry.id)")
+        .modifier(IgnoreHostMenu(entry: entry))
         .onHover { hovered = $0 }
     }
 
