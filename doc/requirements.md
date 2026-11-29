@@ -135,6 +135,7 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - The choices are alphabetical, include healthy hosts and omit hosts already ignored on that source.
   - The context menu of a problem row can ignore its host directly.
   - Ignore rules persist on this device and match the exact host name within the selected source.
+    - On the same Mac, development and release builds share these rules. Returning from an older build that drops the ignore list restores it for the same source.
   - The host's own problems and its service problems disappear immediately from problem lists, severity counts, badges and local notifications. Restoring a host immediately shows its latest known problems again.
   - Sources keep polling. Changing a rule does not trigger a notification or change Nagios.
 - Each source has a bell to turn notifications on or off (see [Notifications](#notifications)).

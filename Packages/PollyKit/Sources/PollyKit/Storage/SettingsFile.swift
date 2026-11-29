@@ -67,7 +67,7 @@ public enum SettingsFile {
         try parseMigrating(String(contentsOf: url, encoding: .utf8))
     }
 
-    static func parseMigrating(_ yaml: String) throws -> (settings: PollySettings, isLegacy: Bool) {
+    static func parseMigrating(_ yaml: String, missingIgnoreList: (NagiosServer) -> Set<String> = { _ in [] }) throws -> (settings: PollySettings, isLegacy: Bool) {
         let raw: RawSettings
         do {
             raw = try YAMLDecoder().decode(RawSettings.self, from: yaml)
@@ -131,7 +131,7 @@ public enum SettingsFile {
                 notifications: entry.notifications ?? false,
                 authHeader: entry.authHeader
             )
-            server.ignoredHosts = Set(entry.ignoredHosts ?? [])
+            server.ignoredHosts = entry.ignoredHosts.map { Set($0) } ?? missingIgnoreList(server)
             server.fileBookmark = bookmark
             server.staleAfter = entry.staleAfterMinutes.map { TimeInterval($0 * 60) }
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
@@ -238,7 +238,9 @@ public enum SettingsFile {
                 out += "    pausedSince: \(ISO8601DateFormatter().string(from: pausedSince))\n"
             }
             out += "    notifications: \(server.notifications)\n"
-            if !server.ignoredHosts.isEmpty {
+            if server.ignoredHosts.isEmpty {
+                out += "    ignoredHosts: []\n"
+            } else {
                 out += "    ignoredHosts:\n"
                 for host in server.ignoredHosts.sorted() { out += "        - \(scalar(host))\n" }
             }
