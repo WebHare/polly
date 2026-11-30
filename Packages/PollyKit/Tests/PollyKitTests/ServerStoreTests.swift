@@ -92,6 +92,70 @@ struct ServerStoreTests {
         #expect(try !String(contentsOf: file, encoding: .utf8).contains("    password:"))
     }
 
+    @Test func ignoredHostsSurviveAnOlderBuildRewritingSettings() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "polly.yaml")
+        let id = UUID()
+        let oldFile = """
+            sources:
+              - name: Monitor
+                url: https://monitor.example
+                id: \(id)
+            """
+        func reopen() throws -> ServerStore {
+            try ServerStore(fileURL: file, credentials: InMemoryCredentialStore())
+        }
+
+        try (oldFile + "\n    ignoredHosts: [nubium-live]").write(to: file, atomically: true, encoding: .utf8)
+        _ = try reopen()
+        try oldFile.write(to: file, atomically: true, encoding: .utf8)
+        let first = try reopen()
+        #expect(first.allServers().first?.ignoredHosts == ["nubium-live"])
+        try first.setIgnored(true, host: "second", for: id)
+        try oldFile.write(to: file, atomically: true, encoding: .utf8)
+        let recovered = try reopen()
+        #expect(recovered.allServers().first?.ignoredHosts == ["nubium-live", "second"])
+        try recovered.setIgnored(false, host: "second", for: id)
+        try oldFile.write(to: file, atomically: true, encoding: .utf8)
+        #expect(try reopen().allServers().first?.ignoredHosts == ["nubium-live"])
+        try reopen().setIgnored(false, host: "nubium-live", for: id)
+        try oldFile.write(to: file, atomically: true, encoding: .utf8)
+        #expect(try reopen().allServers().first?.ignoredHosts == [])
+
+        try reopen().setIgnored(true, host: "second", for: id)
+        let replacedSource = oldFile.replacingOccurrences(of: "https://monitor.example", with: "https://other.example")
+        try replacedSource.write(to: file, atomically: true, encoding: .utf8)
+        #expect(try reopen().allServers().first?.ignoredHosts == [])
+    }
+
+    @Test func explicitRulesSurviveDamagedRecoveryFile() throws {
+        let file = tempFile()
+        let backup = file.appendingPathExtension("ignored-hosts")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: backup)
+        }
+        try "sources:\n  - url: https://monitor.example\n    ignoredHosts: [db]".write(to: file, atomically: true, encoding: .utf8)
+        try "broken".write(to: backup, atomically: true, encoding: .utf8)
+        let store = try ServerStore(fileURL: file, credentials: InMemoryCredentialStore())
+        #expect(store.allServers().first?.ignoredHosts == ["db"])
+        try store.setNotifications(true, for: store.allServers()[0].id)
+        #expect(try SettingsFile.load(from: file).servers.first?.server.notifications == true)
+    }
+
+    @Test func openingHandwrittenIgnoreRulesPersistsTheirSourceID() throws {
+        let file = tempFile()
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: file.appendingPathExtension("ignored-hosts"))
+        }
+        try "sources:\n  - url: https://monitor.example\n    ignoredHosts: [db]".write(to: file, atomically: true, encoding: .utf8)
+        let store = try ServerStore(fileURL: file, credentials: InMemoryCredentialStore())
+        #expect(try SettingsFile.load(from: file).servers.first?.server.id == store.allServers().first?.id)
+    }
+
     @Test func ignorePreservesExactHostName() throws {
         let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
         let source = NagiosServer(name: "monitor", baseURL: URL(string: "https://monitor.example")!, username: "")

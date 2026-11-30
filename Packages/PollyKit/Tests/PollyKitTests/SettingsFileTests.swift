@@ -56,6 +56,7 @@ struct SettingsFileTests {
                 username: alice
                 enabled: true
                 notifications: false
+                ignoredHosts: []
                 id: 3f2504e0-4f89-11d3-9a0c-0305e82c3301
 
               - name: Test

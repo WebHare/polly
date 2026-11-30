@@ -19,10 +19,17 @@ public final class ServerStore: @unchecked Sendable {
         self.fileURL = fileURL
         self.credentials = credentials
         if let fileURL, FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) {
-            let (loaded, isLegacy) = try SettingsFile.loadMigrating(from: fileURL)
+            let backup = try IgnoreBackup.load(for: fileURL)
+            var restoredList = false
+            let (loaded, isLegacy, generatedRuleID) = try SettingsFile.parseMigrating(String(contentsOf: fileURL, encoding: .utf8)) { source in
+                guard let saved = backup.first(where: { $0.matches(source) }) else { return [] }
+                restoredList = true
+                return saved.hosts
+            }
             settings = loaded
             // TODO: Remove the `servers:` migration after 2026-11-23.
-            if isLegacy {
+            try IgnoreBackup.save(IgnoreBackup.entries(loaded), for: fileURL, replacing: backup)
+            if isLegacy || restoredList || generatedRuleID {
                 try SettingsFile.save(loaded, to: fileURL)
             }
         } else {
@@ -55,7 +62,15 @@ public final class ServerStore: @unchecked Sendable {
         var copy = settings
         let result = try change(&copy)
         if let fileURL {
-            try SettingsFile.save(copy, to: fileURL)
+            let previous = IgnoreBackup.entries(settings)
+            let updated = IgnoreBackup.entries(copy)
+            try IgnoreBackup.save(updated, for: fileURL, replacing: previous)
+            do {
+                try SettingsFile.save(copy, to: fileURL)
+            } catch {
+                try IgnoreBackup.save(previous, for: fileURL, replacing: updated)
+                throw error
+            }
         }
         settings = copy
         return result
@@ -285,5 +300,45 @@ public final class ServerStore: @unchecked Sendable {
     private static func nonEmpty(_ password: String?) -> String? {
         guard let password, !password.isEmpty else { return nil }
         return password
+    }
+}
+
+// Older builds drop unfamiliar YAML keys when saving. Keep only the rules beside that file;
+// an explicit YAML list (including an empty one) always wins over the recovery copy.
+private struct IgnoreBackup: Codable, Equatable {
+    let id: UUID
+    let url: URL
+    let kind: String
+    let hosts: Set<String>
+
+    func matches(_ source: NagiosServer) -> Bool {
+        id == source.id && url == source.baseURL && kind == source.kind.rawValue
+    }
+
+    static func entries(_ settings: PollySettings) -> [Self] {
+        settings.servers.compactMap { entry in
+            let source = entry.server
+            guard !source.ignoredHosts.isEmpty else { return nil }
+            return Self(id: source.id, url: source.baseURL, kind: source.kind.rawValue, hosts: source.ignoredHosts)
+        }
+    }
+
+    static func load(for file: URL) throws -> [Self] {
+        do {
+            return try JSONDecoder().decode([Self].self, from: Data(contentsOf: file.appendingPathExtension("ignored-hosts")))
+        } catch is DecodingError {
+            // A damaged recovery copy must not prevent loading valid settings.
+            return []
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    static func save(_ current: [Self], for file: URL, replacing previous: [Self]) throws {
+        guard current != previous else { return }
+        let url = file.appendingPathExtension("ignored-hosts")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(current).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
     }
 }

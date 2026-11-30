@@ -64,10 +64,13 @@ public enum SettingsFile {
     /// Like `load`, but also says whether the file still lists its sources under the old `servers:` key and
     /// should be rewritten.
     public static func loadMigrating(from url: URL) throws -> (settings: PollySettings, isLegacy: Bool) {
-        try parseMigrating(String(contentsOf: url, encoding: .utf8))
+        let parsed = try parseMigrating(String(contentsOf: url, encoding: .utf8))
+        return (parsed.settings, parsed.isLegacy)
     }
 
-    static func parseMigrating(_ yaml: String) throws -> (settings: PollySettings, isLegacy: Bool) {
+    static func parseMigrating(
+        _ yaml: String, missingIgnoreList: (NagiosServer) -> Set<String> = { _ in [] }
+    ) throws -> (settings: PollySettings, isLegacy: Bool, generatedRuleID: Bool) {
         let raw: RawSettings
         do {
             raw = try YAMLDecoder().decode(RawSettings.self, from: yaml)
@@ -89,6 +92,7 @@ public enum SettingsFile {
         if raw.sources != nil, raw.servers != nil {
             throw SettingsFileError(message: "polly.yaml: has both 'sources' and the old 'servers'; merge them into 'sources'")
         }
+        var generatedRuleID = false
         settings.servers = try (raw.sources ?? raw.servers ?? []).enumerated().map { index, entry in
             guard let urlText = entry.url, let url = URL(string: urlText) else {
                 throw SettingsFileError(message: "polly.yaml: source #\(index + 1) has no valid url")
@@ -120,8 +124,9 @@ public enum SettingsFile {
             if let minutes = entry.staleAfterMinutes, minutes <= 0 {
                 throw SettingsFileError(message: "polly.yaml: source #\(index + 1) needs a staleAfterMinutes above 0")
             }
+            let id = entry.id.flatMap(UUID.init(uuidString:))
             var server = NagiosServer(
-                id: entry.id.flatMap(UUID.init(uuidString:)) ?? UUID(),
+                id: id ?? UUID(),
                 name: entry.name ?? url.host() ?? url.lastPathComponent,
                 baseURL: url,
                 username: entry.username ?? "",
@@ -131,12 +136,13 @@ public enum SettingsFile {
                 notifications: entry.notifications ?? false,
                 authHeader: entry.authHeader
             )
-            server.ignoredHosts = Set(entry.ignoredHosts ?? [])
+            server.ignoredHosts = entry.ignoredHosts.map { Set($0) } ?? missingIgnoreList(server)
+            if id == nil && !server.ignoredHosts.isEmpty { generatedRuleID = true }
             server.fileBookmark = bookmark
             server.staleAfter = entry.staleAfterMinutes.map { TimeInterval($0 * 60) }
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
         }
-        return (settings, raw.servers != nil)
+        return (settings, raw.servers != nil, generatedRuleID)
     }
 
     /// Lenient mirror of the file: every key is optional so hand-edited files with missing keys still load.
@@ -238,7 +244,9 @@ public enum SettingsFile {
                 out += "    pausedSince: \(ISO8601DateFormatter().string(from: pausedSince))\n"
             }
             out += "    notifications: \(server.notifications)\n"
-            if !server.ignoredHosts.isEmpty {
+            if server.ignoredHosts.isEmpty {
+                out += "    ignoredHosts: []\n"
+            } else {
                 out += "    ignoredHosts:\n"
                 for host in server.ignoredHosts.sorted() { out += "        - \(scalar(host))\n" }
             }
