@@ -4,6 +4,8 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
 ### Added
 
 - Ignore a host from a problem row or choose it from the source’s host list in Settings → Ignored Hosts. Restore it there to see its problems and receive notifications again.
