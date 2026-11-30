@@ -21,7 +21,7 @@ public final class ServerStore: @unchecked Sendable {
         if let fileURL, FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) {
             let backup = try IgnoreBackup.load(for: fileURL)
             var restoredList = false
-            let (loaded, isLegacy) = try SettingsFile.parseMigrating(String(contentsOf: fileURL, encoding: .utf8)) { source in
+            let (loaded, isLegacy, generatedRuleID) = try SettingsFile.parseMigrating(String(contentsOf: fileURL, encoding: .utf8)) { source in
                 guard let saved = backup.first(where: { $0.matches(source) }) else { return [] }
                 restoredList = true
                 return saved.hosts
@@ -29,7 +29,7 @@ public final class ServerStore: @unchecked Sendable {
             settings = loaded
             // TODO: Remove the `servers:` migration after 2026-11-23.
             try IgnoreBackup.save(IgnoreBackup.entries(loaded), for: fileURL, replacing: backup)
-            if isLegacy || restoredList {
+            if isLegacy || restoredList || generatedRuleID {
                 try SettingsFile.save(loaded, to: fileURL)
             }
         } else {
@@ -326,6 +326,9 @@ private struct IgnoreBackup: Codable, Equatable {
     static func load(for file: URL) throws -> [Self] {
         do {
             return try JSONDecoder().decode([Self].self, from: Data(contentsOf: file.appendingPathExtension("ignored-hosts")))
+        } catch is DecodingError {
+            // A damaged recovery copy must not prevent loading valid settings.
+            return []
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return []
         }

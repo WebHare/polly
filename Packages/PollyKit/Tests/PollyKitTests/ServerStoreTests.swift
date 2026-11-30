@@ -130,6 +130,32 @@ struct ServerStoreTests {
         #expect(try reopen().allServers().first?.ignoredHosts == [])
     }
 
+    @Test func explicitRulesSurviveDamagedRecoveryFile() throws {
+        let file = tempFile()
+        let backup = file.appendingPathExtension("ignored-hosts")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: backup)
+        }
+        try "sources:\n  - url: https://monitor.example\n    ignoredHosts: [db]".write(to: file, atomically: true, encoding: .utf8)
+        try "broken".write(to: backup, atomically: true, encoding: .utf8)
+        let store = try ServerStore(fileURL: file, credentials: InMemoryCredentialStore())
+        #expect(store.allServers().first?.ignoredHosts == ["db"])
+        try store.setNotifications(true, for: store.allServers()[0].id)
+        #expect(try SettingsFile.load(from: file).servers.first?.server.notifications == true)
+    }
+
+    @Test func openingHandwrittenIgnoreRulesPersistsTheirSourceID() throws {
+        let file = tempFile()
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: file.appendingPathExtension("ignored-hosts"))
+        }
+        try "sources:\n  - url: https://monitor.example\n    ignoredHosts: [db]".write(to: file, atomically: true, encoding: .utf8)
+        let store = try ServerStore(fileURL: file, credentials: InMemoryCredentialStore())
+        #expect(try SettingsFile.load(from: file).servers.first?.server.id == store.allServers().first?.id)
+    }
+
     @Test func ignorePreservesExactHostName() throws {
         let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
         let source = NagiosServer(name: "monitor", baseURL: URL(string: "https://monitor.example")!, username: "")
