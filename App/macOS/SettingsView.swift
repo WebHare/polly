@@ -184,8 +184,6 @@ private struct ServersPane: View {
     @State private var lastKind = BackendKind.nagios
     @State private var errorMessage: String?
 
-    private var pollSeconds: Int64 { monitor.pollInterval.components.seconds }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             PaneHeader(title: "Sources",
@@ -255,7 +253,7 @@ private struct ServersPane: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .help("Show status and problems for this source")
             .accessibilityIdentifier("source-status-\(server.id)")
-            Text("every \(pollSeconds) s").font(.system(size: 12)).foregroundStyle(theme.faint)
+            Text("every \(server.pollInterval.shortLabel)").font(.system(size: 12)).foregroundStyle(theme.faint)
             Button("Edit source", systemImage: "pencil") { edit(server) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -436,8 +434,6 @@ private struct ServerFormSheet: View {
     @Environment(\.pollyTheme) private var theme
     @State private var errorMessage: String?
 
-    private var pollSeconds: Int64 { monitor.pollInterval.components.seconds }
-
     var body: some View {
         serverFormCard
             .frame(width: 720)
@@ -478,7 +474,7 @@ private struct ServerFormSheet: View {
                         switch model.kind {
                         case .url: Text("Polly checks DNS, the HTTP answer and, for https, the certificate itself.")
                         case .feed where model.isFile:
-                            Text("A JSON file in Polly's feed format on this Mac, read every \(pollSeconds) s. Only on this Mac: it isn't shared with your other devices.")
+                            Text("A JSON file in Polly's feed format on this Mac, read every \(model.pollInterval.shortLabel). Only on this Mac: it isn't shared with your other devices.")
                         case .feed: Text("A JSON feed in Polly's format, listing what needs attention. The URL is used as entered, or choose a file.")
                         case .nagios:
                             Text("Polly reads ")
@@ -562,18 +558,20 @@ private struct ServerFormSheet: View {
                 }
                 GridRow {
                     label("Poll every")
-                    HStack(spacing: 8) {
-                        HStack(spacing: 14) {
-                            Text("\(pollSeconds) seconds ⌄")
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 10)
-                                .background(theme.field, in: RoundedRectangle(cornerRadius: 6))
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.fieldBorder, lineWidth: 1))
+                    HStack(spacing: 14) {
+                        Picker("Poll every", selection: $model.pollInterval) {
+                            ForEach(PollInterval.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("poll-interval")
+                        HStack(spacing: 8) {
                             Toggle("Verify TLS certificate", isOn: .constant(true))
                                 .toggleStyle(PollyCheckboxStyle())
+                                .placeholderControl()
+                            PlaceholderTag()
                         }
-                        .placeholderControl()
-                        PlaceholderTag()
                     }
                 }
             }

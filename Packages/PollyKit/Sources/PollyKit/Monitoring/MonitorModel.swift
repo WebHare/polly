@@ -41,9 +41,10 @@ public final class MonitorModel {
     public private(set) var syncWithICloud = true
     /// Why the last sync with iCloud failed; nil when it worked or isn't on.
     public private(set) var syncError: String?
-    public var pollInterval: Duration = .seconds(60)
-    /// When the poll loop refreshes all servers again; nil while it isn't running.
-    public private(set) var nextPollAt: Date?
+    /// When each source is checked next; a source has none while it is being checked or polling isn't running.
+    public private(set) var nextPolls: [UUID: Date] = [:]
+    /// The earliest next check of any source; nil while none is planned.
+    public var nextPollAt: Date? { nextPolls.values.min() }
     /// Completed attempts, including failures; a started or canceled request is not a measurement.
     public private(set) var lastAttempts: [UUID: Date] = [:]
     public private(set) var lastSuccesses: [UUID: Date] = [:]
@@ -73,7 +74,13 @@ public final class MonitorModel {
     /// Called after a successful refresh of a server with `notifications == true`, when something changed.
     @ObservationIgnored public var onProblemChanges: ((NagiosServer, ProblemChanges) -> Void)?
     @ObservationIgnored private let session: URLSession
+    /// The first round after polling starts; the per-source loops start once it is done.
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// A loop per active source while polling runs, with the interval it was started for.
+    @ObservationIgnored private var pollLoops: [UUID: (interval: PollInterval, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var pollLoopsRunning = false
+    /// Waits between checks; tests make it faster.
+    @ObservationIgnored var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// Problems of the last successful fetch per server. A failed fetch keeps it, so an outage of the
     /// monitoring server itself doesn't report every problem as new once it is back.
     @ObservationIgnored private var baselines: [UUID: [ServiceProblem]] = [:]
@@ -152,6 +159,7 @@ public final class MonitorModel {
         lastAttempts = lastAttempts.filter { shown.contains($0.key) }
         lastSuccesses = lastSuccesses.filter { shown.contains($0.key) }
         notificationRequests = notificationRequests.filter { active.contains($0.key) }
+        updatePollLoops()
         // Every change to the sources goes through here; share it.
         syncWithCloud()
     }
@@ -366,24 +374,67 @@ public final class MonitorModel {
         }
     }
 
+    /// Checks every source right away, then each at its own interval.
     public func startPolling() {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                await self.refreshAll()
-                // Stopping during a request must not restore the canceled loop's schedule.
-                guard !Task.isCancelled else { return }
-                self.nextPollAt = Date.now + TimeInterval(self.pollInterval.components.seconds)
-                try? await Task.sleep(for: self.pollInterval)
-            }
+            guard let self else { return }
+            await self.refreshAll()
+            // Stopping during a request must not restore the canceled schedule.
+            guard !Task.isCancelled else { return }
+            self.pollLoopsRunning = true
+            self.updatePollLoops()
         }
     }
 
     public func stopPolling() {
         pollTask?.cancel()
         pollTask = nil
-        nextPollAt = nil
+        pollLoopsRunning = false
+        updatePollLoops()
+    }
+
+    public func nextPollAt(for id: UUID) -> Date? { nextPolls[id] }
+
+    /// Starts a loop for each active source without one, and stops the loops of sources that are no longer
+    /// active or whose interval changed (that one starts again with the new interval).
+    private func updatePollLoops() {
+        let wanted = pollLoopsRunning ? Dictionary(servers.filter(\.isActive).map { ($0.id, $0.pollInterval) },
+                                                   uniquingKeysWith: { first, _ in first }) : [:]
+        for (id, loop) in pollLoops where wanted[id] != loop.interval {
+            loop.task.cancel()
+            pollLoops[id] = nil
+            nextPolls[id] = nil
+        }
+        for (id, interval) in wanted where pollLoops[id] == nil {
+            pollLoops[id] = (interval, Task { [weak self] in await self?.pollLoop(id) })
+        }
+    }
+
+    /// Checks one source every interval, counted from its last answer, so a manual refresh postpones the
+    /// next check.
+    private func pollLoop(_ id: UUID) async {
+        // When this loop last checked the source. Counts too when that answer was discarded, or when the
+        // source has no answer yet (whoever started the loop is checking it), so a source is never checked
+        // again right away.
+        var since = Date.now
+        func lastCheck() -> Date { max(lastAttempts[id] ?? .distantPast, since) }
+        while !Task.isCancelled, let server = activeServer(id) {
+            let base = lastCheck()
+            let due = base + server.pollInterval.seconds
+            nextPolls[id] = due
+            let wait = due.timeIntervalSinceNow
+            if wait > 0 {
+                do { try await sleep(.milliseconds(Int64(wait * 1000))) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            // Refreshed in the meantime: plan the next check from that answer.
+            if lastCheck() != base { continue }
+            nextPolls[id] = nil
+            if let current = activeServer(id) { await refresh(current) }
+            since = .now
+            if !Task.isCancelled { lastPollCompletedAt = .now }
+        }
     }
 
     public func refreshAll() async {
@@ -397,9 +448,9 @@ public final class MonitorModel {
 
     /// Server shutdown waits until the canceled poll has unwound its network requests.
     public func stopPollingAndWait() async {
-        let task = pollTask
+        let tasks = [pollTask].compactMap { $0 } + pollLoops.values.map(\.task)
         stopPolling()
-        await task?.value
+        for task in tasks { await task.value }
     }
 
     public func webSnapshot(now: Date = .now, redactions: [String] = []) -> WebSnapshot {

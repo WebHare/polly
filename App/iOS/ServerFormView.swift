@@ -82,6 +82,13 @@ struct ServerFormView: View {
                 .listRowBackground(theme.surface)
 
                 Section {
+                    Picker("Poll every", selection: $model.pollInterval) {
+                        ForEach(PollInterval.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
                     checkStatus
                 }
                 .listRowBackground(theme.surface)

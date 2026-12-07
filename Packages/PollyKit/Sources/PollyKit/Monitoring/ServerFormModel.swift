@@ -65,6 +65,8 @@ public final class ServerFormModel {
     public private(set) var checkState: CheckState = .idle
     /// For a feed file: minutes it may stay unchanged before it counts as stale.
     public var staleAfterMinutes = Int(NagiosServer.defaultStaleAfter / 60)
+    /// How often Polly checks the source.
+    public var pollInterval = PollInterval.default
     /// The permission to read the file chosen with Browse…, for `bookmarkURL` only.
     @ObservationIgnored private var fileBookmark: Data?
     @ObservationIgnored private var bookmarkURL: URL?
@@ -143,6 +145,7 @@ public final class ServerFormModel {
         username = server.username
         self.password = password ?? ""
         originalPassword = password ?? ""
+        pollInterval = server.pollInterval
         if let header = server.authHeader {
             authentication = .header
             headerName = header
@@ -210,6 +213,7 @@ public final class ServerFormModel {
                                   username: header == nil && !file ? username : "",
                                   kind: kind,
                                   authHeader: header)
+        server.pollInterval = pollInterval
         if file {
             // The permission only covers the file that was chosen.
             server.fileBookmark = url == bookmarkURL ? fileBookmark : nil
