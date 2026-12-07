@@ -124,6 +124,14 @@ public enum SettingsFile {
             if let minutes = entry.staleAfterMinutes, minutes <= 0 {
                 throw SettingsFileError(message: "polly.yaml: source #\(index + 1) needs a staleAfterMinutes above 0")
             }
+            var pollInterval = PollInterval.default
+            if let seconds = entry.pollSeconds {
+                guard let value = PollInterval(rawValue: seconds) else {
+                    let allowed = PollInterval.allCases.map { String($0.rawValue) }.joined(separator: ", ")
+                    throw SettingsFileError(message: "polly.yaml: source #\(index + 1) has pollSeconds \(seconds); use one of \(allowed)")
+                }
+                pollInterval = value
+            }
             let id = entry.id.flatMap(UUID.init(uuidString:))
             var server = NagiosServer(
                 id: id ?? UUID(),
@@ -140,6 +148,7 @@ public enum SettingsFile {
             if id == nil && !server.ignoredHosts.isEmpty { generatedRuleID = true }
             server.fileBookmark = bookmark
             server.staleAfter = entry.staleAfterMinutes.map { TimeInterval($0 * 60) }
+            server.pollInterval = pollInterval
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
         }
         return (settings, raw.servers != nil, generatedRuleID)
@@ -155,6 +164,7 @@ public enum SettingsFile {
             var authHeader: String?
             var bookmark: String?
             var staleAfterMinutes: Int?
+            var pollSeconds: Int?
             var password: String?
             var enabled: Bool?
             var pausedSince: String?
@@ -238,6 +248,9 @@ public enum SettingsFile {
             }
             if let staleAfter = server.staleAfter, staleAfter != NagiosServer.defaultStaleAfter {
                 out += "    staleAfterMinutes: \(Int((staleAfter / 60).rounded()))\n"
+            }
+            if server.pollInterval != .default {
+                out += "    pollSeconds: \(server.pollInterval.rawValue)\n"
             }
             out += "    enabled: \(server.enabled)\n"
             if let pausedSince = server.pausedSince {

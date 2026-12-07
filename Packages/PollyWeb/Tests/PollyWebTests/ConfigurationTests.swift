@@ -28,12 +28,15 @@ struct ConfigurationTests {
                 username: nagiosadmin
                 password: upstream-secret
                 notifications: true
+                pollSeconds: 5
             """) { env in
             let config = try WebConfiguration(environment: env)
             #expect(config.settings.servers.count == 1)
             #expect(config.settings.servers[0].password == "upstream-secret")
             #expect(!config.settings.debugLog)
             #expect(!config.settings.servers[0].server.notifications)
+            // Every viewer shares one poll loop at the default interval.
+            #expect(config.settings.servers[0].server.pollInterval == .default)
         }
     }
 

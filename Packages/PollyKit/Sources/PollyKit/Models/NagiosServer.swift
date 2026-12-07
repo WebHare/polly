@@ -3,6 +3,37 @@ import Foundation
 import FoundationNetworking
 #endif
 
+/// How often Polly checks a source. A fixed list, so every source is checked at a sensible rate.
+public enum PollInterval: Int, CaseIterable, Identifiable, Hashable, Sendable {
+    case fiveSeconds = 5
+    case fifteenSeconds = 15
+    case oneMinute = 60
+    case fiveMinutes = 300
+    case fifteenMinutes = 900
+
+    public static let `default` = PollInterval.oneMinute
+
+    public var id: Int { rawValue }
+    public var seconds: TimeInterval { TimeInterval(rawValue) }
+    public var duration: Duration { .seconds(rawValue) }
+
+    /// "5 seconds", "1 minute", for the picker.
+    public var label: String {
+        switch self {
+        case .fiveSeconds: "5 seconds"
+        case .fifteenSeconds: "15 seconds"
+        case .oneMinute: "1 minute"
+        case .fiveMinutes: "5 minutes"
+        case .fifteenMinutes: "15 minutes"
+        }
+    }
+
+    /// "5 s", "1 min", for running text and lists.
+    public var shortLabel: String {
+        rawValue < 60 ? "\(rawValue) s" : "\(rawValue / 60) min"
+    }
+}
+
 /// A server to monitor: a Nagios server, a URL that Polly checks itself or a Polly feed (see `kind`). The password is not part of this record; `ServerStore` keeps it
 /// in the keychain or the settings file depending on its `passwordStorage` setting.
 public struct NagiosServer: Identifiable, Hashable, Sendable {
@@ -31,6 +62,8 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
     public var staleAfter: TimeInterval?
 
     public static let defaultStaleAfter: TimeInterval = 15 * 60
+    /// How often Polly checks this source.
+    public var pollInterval: PollInterval = .default
 
     /// A feed read from a file on this Mac instead of a server.
     public var isFileFeed: Bool { kind == .feed && baseURL.isFileURL }

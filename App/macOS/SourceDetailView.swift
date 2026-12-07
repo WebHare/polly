@@ -83,7 +83,7 @@ struct SourceDetailView: View {
                     fact("Last refresh", detail.lastRefresh)
                     if server.isActive {
                         // The next poll is only planned once the running one has finished.
-                        fact("Next refresh", monitor.nextPollAt.map { DurationFormatting.until($0.timeIntervalSince(now)) }
+                        fact("Next refresh", monitor.nextPollAt(for: server.id).map { DurationFormatting.until($0.timeIntervalSince(now)) }
                             ?? "Checking now")
                     }
                 }
@@ -109,7 +109,7 @@ struct SourceDetailView: View {
                         Text("Paused: Polly doesn't check \(server.name), its problems aren't counted and you get no "
                              + "notifications for it. Only Polly on this Mac is affected.")
                     } else {
-                        Text("Polly checks \(server.name) every \(Int(monitor.pollInterval.components.seconds)) s. Pause it "
+                        Text("Polly checks \(server.name) every \(server.pollInterval.shortLabel). Pause it "
                              + "to stop checking without changing anything in \(server.kind.displayName).")
                     }
                 }

@@ -10,6 +10,7 @@ public struct SyncedSource: Equatable, Sendable {
     public var baseURL: URL
     public var username: String
     public var enabled: Bool
+    public var pollInterval: PollInterval
 
     public init(_ server: NagiosServer) {
         id = server.id
@@ -18,6 +19,7 @@ public struct SyncedSource: Equatable, Sendable {
         baseURL = server.baseURL
         username = server.username
         enabled = server.enabled
+        pollInterval = server.pollInterval
     }
 
     /// This source on a device: its shared fields, with the device's own pause and bell when it had the source.
@@ -29,6 +31,7 @@ public struct SyncedSource: Equatable, Sendable {
         server.baseURL = baseURL
         server.username = username
         server.enabled = enabled
+        server.pollInterval = pollInterval
         return server
     }
 
@@ -53,6 +56,10 @@ public struct SyncedSource: Equatable, Sendable {
             out += "    url: \(SettingsFile.scalar(source.baseURL.absoluteString))\n"
             out += "    username: \(SettingsFile.scalar(source.username))\n"
             out += "    enabled: \(source.enabled)\n"
+            // Only written when it isn't the default, so the list of a source without one doesn't change.
+            if source.pollInterval != .default {
+                out += "    pollSeconds: \(source.pollInterval.rawValue)\n"
+            }
         }
         return out
     }
@@ -66,6 +73,7 @@ public struct SyncedSource: Equatable, Sendable {
                 var url: String
                 var username: String
                 var enabled: Bool
+                var pollSeconds: Int?
             }
             var version: Int
             var sources: [Source]
@@ -88,6 +96,8 @@ public struct SyncedSource: Equatable, Sendable {
             var source = SyncedSource(NagiosServer(id: id, name: entry.name, baseURL: url, username: entry.username))
             source.kind = kind
             source.enabled = entry.enabled
+            // A newer Polly may offer an interval this one doesn't know.
+            source.pollInterval = entry.pollSeconds.flatMap(PollInterval.init(rawValue:)) ?? .default
             return source
         }
     }

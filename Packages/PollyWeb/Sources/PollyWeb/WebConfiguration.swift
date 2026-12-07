@@ -49,6 +49,8 @@ public struct WebConfiguration: Sendable {
             }
             settings.servers[index].server.baseURL = parsed.baseURL
             settings.servers[index].server.notifications = false
+            // Every viewer shares one poll loop at the default interval; staleness assumes it.
+            settings.servers[index].server.pollInterval = .default
         }
         settings.debugLog = false
         self.settings = settings

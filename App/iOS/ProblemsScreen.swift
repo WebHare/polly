@@ -186,7 +186,7 @@ struct ProblemsScreen: View {
                     .font(.system(size: 14)).foregroundStyle(theme.faint).lineSpacing(6).padding(.top, 8)
             case .unreachable:
                 Text(summary.headline).font(.system(size: 26, weight: .bold)).padding(.top, 14)
-                Text("\(summary.unreachable?.message ?? "") Polly keeps trying every \(Int(monitor.pollInterval.components.seconds)) s.")
+                Text("\(summary.unreachable?.message ?? "") Polly keeps trying every \((summary.unreachable?.server.pollInterval ?? .default).shortLabel).")
                     .font(.system(size: 14)).foregroundStyle(theme.faint).lineSpacing(6).padding(.top, 8)
                 HStack(spacing: 8) {
                     Button("Retry now") { Task { await monitor.refreshAll() } }

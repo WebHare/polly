@@ -51,6 +51,11 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
       `Content-Length`), is refused with an explanation.
     - Pasting a URL with `user:pass@` switches back to username and password.
   - On macOS the form says where the password will be stored (keychain or `polly.yaml`).
+  - **Poll every** chooses how often Polly checks the source: 5 seconds, 15 seconds, 1 minute (the default),
+    5 minutes or 15 minutes.
+    - Why a fixed list: a short list covers both a busy server worth watching closely and a slow feed, without
+      letting a typo hammer a server.
+    - Kept as `pollSeconds` in `polly.yaml`, only when it isn't the default; any other value is an error.
 - The URL field is paste-friendly:
   - Pasting `https://user:pass@host/...` moves the (percent-decoded) username and password into their own
     fields and removes them from the URL.
@@ -65,7 +70,7 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
     - Why: the server may be temporarily down or only reachable from another network.
   - For a URL, the test only fails on a critical problem; a certificate that expires soon doesn't block adding
     it.
-- The user can edit a source: its type, name, URL, username and password.
+- The user can edit a source: its type, name, URL, username, password and poll interval.
   - macOS: click the pencil next to the source or choose **Edit…** in its context menu; the form opens as
     the "Edit source" modal.
   - iOS: tap the source (not its bell or switch), swipe left and choose **Edit**, or **Edit…** in its context menu;
@@ -74,7 +79,7 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
     password.
   - The source keeps its place in the list, its switch and its bell.
   - Saving tests the connection first, like adding, with **Save anyway** when the test fails. When only the name
-    changed, it saves without a test.
+    or the poll interval changed, it saves without a test.
     - Why: renaming a source that is down must not need an override.
   - A name that equals the URL's host is shown empty, so it keeps following the URL when that changes.
   - After a change of URL or type the source's old state is forgotten and it is checked again right away; the
@@ -184,12 +189,13 @@ sources that are not paused.
 - Which screen is shown:
   - **Problems** when there is a problem or a host is down.
     - A host can be down while none of its services is listed as a problem; that still counts.
-  - **Unreachable** when a source can't be read: its error, "Polly keeps trying every 60 s", **Retry now** and
+  - **Unreachable** when a source can't be read: its error, "Polly keeps trying every 1 min" (its interval), **Retry now** and
     **Edit source…**.
   - **Waiting** while nothing has answered yet: "Waiting for the first answer", or how to resume when all
     sources are paused.
     - Why: nothing checked is not the same as nothing wrong; it must never look like "all is well".
-  - **All quiet** with the number of hosts and services that are fine and when Polly checks again.
+  - **All quiet** with the number of hosts and services that are fine and when Polly checks again ("in 46 s":
+    the first source that is due).
   - **Empty** without sources, with **Add source…**; when every source is disabled, how to turn one on, with
     **Settings…** on macOS.
 - A source that can't be reached counts as unreachable in the mood, even when other sources are fine.
@@ -320,7 +326,11 @@ sources that are not paused.
 
 ## Nagios monitoring
 
-- Every enabled source is polled every 60 seconds, all sources in parallel.
+- Every enabled source is polled at its own interval (1 minute by default), independently of the others.
+  - A slow or unreachable source never delays the others.
+  - The next check is counted from the source's last answer, so a manual refresh postpones it.
+  - Changing the interval takes effect right away, without waiting out the old interval.
+  - When polling starts (at launch, or when the iOS app becomes active) every source is checked at once.
   - A result that arrives after the source was paused, disabled or deleted is discarded.
   - When a poll and a manual refresh overlap, the answer of the refresh started last wins, whichever arrives
     first.
@@ -385,7 +395,7 @@ sources that are not paused.
       Browse… again.
     - Why: the app is sandboxed and may only read files the user picked.
   - A file has no sign-in, so the form hides it; the name defaults to the file name.
-  - The file is read every 60 seconds, with the same format and checks as a feed from a server.
+  - The file is read at the source's poll interval, with the same format and checks as a feed from a server.
   - The source line says when the file last changed: "16 tickets, 1 warn · updated 3 min ago".
   - A file that hasn't changed for longer than its limit (15 minutes by default, adjustable per source in the
     form) is stale: the source counts as unreachable with "The file hasn't changed for 4 h (the limit is 30
@@ -464,7 +474,11 @@ sources that are not paused.
     - At 5 MB the log is moved to `polly-debug.log.1` and started anew.
 - The sources follow the user's other devices through iCloud ("Sync sources with iCloud", on by default; in the
   Advanced settings on macOS and the Settings tab on iOS).
-  - Shared: each source's name, type, URL, username, whether it is disabled, and the order of the list.
+  - Shared: each source's name, type, URL, username, poll interval, whether it is disabled, and the order of the
+    list.
+    - Caveat: an older Polly doesn't know the poll interval; when it changes the list, the sources it writes back
+      return to 1 minute on the other devices. An interval a newer Polly offers and this one doesn't know counts
+      as 1 minute.
     Adding, editing, disabling, deleting and reordering (by editing `polly.yaml`) on one device shows on the
     others.
   - Not shared: pausing and the notification bell, which are per device, and the app settings (password
@@ -545,7 +559,8 @@ sources that are not paused.
   - Missing or invalid files, duplicate server IDs and unsupported settings prevent startup with a message
     that does not quote the file's contents or passwords. An empty server list is allowed.
   - The service does not read native app settings or Keychain, send notifications or write traffic logs.
-- Every viewer shares one poll loop, with about 60 seconds between completed rounds. Reading status never
+- Every viewer shares one poll loop, with about 60 seconds between completed checks of each source; the poll
+  interval in the configuration is ignored, as staleness assumes 60 seconds. Reading status never
   starts a new poll. Shutdown cancels and waits for the poll to stop.
 - The public status includes names, states, counts, problems, acknowledgement/downtime markers and completed
   attempt/success times. It excludes upstream URLs, usernames, passwords, hashes and raw transport errors.
@@ -575,7 +590,7 @@ Drawn from the design and tagged as such, but without function:
 - **Recheck now** in the problem detail.
 - **Notified** in the problem detail (Polly keeps no record of what it notified about).
 - Other monitoring systems in the Type control (Icinga 2, Checkmk, Zabbix).
-- Poll interval and "Verify TLS certificate" in the add-source form; the interval is fixed at 60 seconds.
+- "Verify TLS certificate" in the add-source form.
 - The Alerts pane (PROTOTYPE) apart from "Hide services on hosts that are down": the other filters (hide
   acknowledged, soft states, downtime), notification rules and quiet hours are not saved or applied.
 - The Team pane remains labeled **PLACEHOLDER** and explains the ideas for a future version:

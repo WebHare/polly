@@ -4,6 +4,12 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+### Added
+
+- Choose how often Polly checks each source in its settings: every 5 seconds, 15 seconds, 1 minute (the
+  default), 5 minutes or 15 minutes. Each source is checked on its own schedule, so a slow one never holds up
+  the others. The interval is shared with your other devices through iCloud.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

@@ -6,7 +6,8 @@ requests) that a server publishes as a [Polly feed](doc/feed-format.md). Problem
 sources are listed together, worst first, and Polly's mood in the menu bar tells you at a glance whether
 something needs attention.
 
-Polly polls straight from your device every 60 seconds; nothing goes through a Polly server. It is available
+Polly polls straight from your device, every minute or at the interval you choose per source (5 seconds to
+15 minutes); nothing goes through a Polly server. It is available
 through TestFlight and the App Store, which also deliver its updates.
 
 ## What Polly does
@@ -21,7 +22,7 @@ through TestFlight and the App Store, which also deliver its updates.
   the bell next to the source.
 - **About Polly** (macOS) and **Settings** (iOS) show the version and what's new.
 - Parts of the design that are drawn but don't work yet carry an orange PLACEHOLDER or PROTOTYPE tag, such as
-  recheck, the poll interval and most of the Alerts pane.
+  recheck and most of the Alerts pane.
 
 For a TV, browser or tablet there is also the read-only [Polly web dashboard](#web-dashboard).
 

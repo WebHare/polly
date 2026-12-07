@@ -214,16 +214,17 @@ private struct PopoverContent: View {
             Text(summary.allDisabled ? "Turn a source on in Settings and Polly starts checking it."
                                      : "Add a Nagios server, a URL or a feed and Polly starts polling right away.")
         case .unreachable:
-            Text("\(summary.unreachable?.message ?? "") Polly keeps trying every \(Int(monitor.pollInterval.components.seconds)) s.")
+            Text("\(summary.unreachable?.message ?? "") Polly keeps trying every \((summary.unreachable?.server.pollInterval ?? .default).shortLabel).")
         case .waiting:
             Text(summary.isPaused ? "Open a source below and switch on Check in Polly to start checking again."
                                   : "Waiting for the first answer.")
         case .ok, .problems:
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                // The next poll is only planned once the running one has finished.
-                let wait = Int(monitor.nextPollAt?.timeIntervalSince(context.date) ?? 0)
+                // The earliest next check of any source; a source's next check is only planned once its
+                // running one has finished.
+                let wait = monitor.nextPollAt?.timeIntervalSince(context.date) ?? 0
                 Text("\(summary.hosts) hosts and \(summary.services) services are fine. "
-                     + (wait > 0 ? "Polly checks again in \(wait) seconds." : "Polly is checking now."))
+                     + (wait >= 1 ? "Polly checks again \(DurationFormatting.until(wait))." : "Polly is checking now."))
             }
         }
     }
@@ -291,7 +292,7 @@ private struct PopoverContent: View {
         case .waiting:
             return summary.isPaused ? "Paused" : "Checking…"
         case .unreachable:
-            guard let next = monitor.nextPollAt else { return "" }
+            guard let id = summary.unreachable?.server.id, let next = monitor.nextPollAt(for: id) else { return "" }
             return "Retrying \(DurationFormatting.until(next.timeIntervalSince(now)))"
         case .ok, .problems:
             // When each source was last refreshed is in its detail.

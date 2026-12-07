@@ -16,7 +16,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.3.0"
+    MARKETING_VERSION: "0.3.1"
     CURRENT_PROJECT_VERSION: "3"
     # "local" shows a build line in the app; the TestFlight/App Store lane (fastlane) builds with "appstore".
     POLLY_BUILD_CHANNEL: local
