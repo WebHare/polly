@@ -39,11 +39,12 @@
   .footer span { background:var(--button); border-radius:6px; padding:3px 10px; font-weight:500; }
 
   /* Did you know */
-  .dyk { margin:12px auto 0; display:flex; align-items:center; justify-content:center; gap:6px; font-size:12px; color:var(--faint);
+  .dyk { margin:12px auto 0; display:flex; flex-direction:column; align-items:center; gap:1px; font-size:12px; color:var(--faint);
          max-width:100%; cursor:pointer; border-radius:6px; padding:3px 8px; position:relative; }
   .dyk:hover { background:var(--sel); }
-  .dyk .lead { font-weight:600; color:var(--muted); white-space:nowrap; flex:none; }
-  .dyk .win { height:1.45em; overflow:hidden; position:relative; text-align:left; min-width:0; }
+  .dyk .lead { font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); white-space:nowrap; }
+  .phone .dyk .lead { font-size:12px; }
+  .dyk .win { height:1.45em; overflow:hidden; position:relative; text-align:center; width:100%; }
   .dyk .reel { transition:transform .45s cubic-bezier(.3,.7,.2,1); }
   .dyk .reel.jump { transition:none; }
   .dyk .item { height:1.45em; line-height:1.45em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--link); }
@@ -173,15 +174,15 @@ const ALL_TIPS = [
     "description": "When a host goes down, its services fail with it. Polly lists the host once instead of burying the rest under a dozen service problems. You can change this with **Hide services on hosts that are down**."
   },
   {
-    "title": "Your sources follow you to your other devices.",
+    "title": "Your sources sync to your other devices.",
     "description": "Sources you add on your Mac show up on your iPhone and iPad through **iCloud**, and the other way round. Pausing and notifications stay per device, so pausing on the Mac doesn't silence your phone."
   },
   {
-    "title": "Polly can schedule downtime for a whole host.",
+    "title": "Polly can put a whole host in downtime.",
     "description": "Open a Nagios problem and choose **Schedule downtime…**. Presets such as **until 09:00 tomorrow** fill in the end, **Applies to** can include all services on the host, and Polly can acknowledge the problem in the same go."
   },
   {
-    "title": "You can turn off a Nagios server's notifications.",
+    "title": "You can switch off Nagios' notifications.",
     "platforms": [
       "macos"
     ],
@@ -192,7 +193,7 @@ const ALL_TIPS = [
     "description": "Click the **bell** next to a source to get notified when its problems appear, change or recover. Polly bundles them into one notification per source, and stays silent about acknowledged problems and downtime."
   },
   {
-    "title": "Web pages can offer an \"Add to Polly\" button.",
+    "title": "Web apps can have an Add to Polly button.",
     "description": "A button on a web page can open Polly's add form, filled in. Polly never adds a source by itself, and a link never holds a password. See [Add to Polly links](https://github.com/WebHare/polly/blob/main/doc/add-to-polly.md)."
   },
   {

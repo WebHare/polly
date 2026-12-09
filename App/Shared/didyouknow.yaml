@@ -66,18 +66,18 @@ tips:
       rest under a dozen service problems. You can change this with **Hide services on hosts that are
       down**.
 
-  - title: Your sources follow you to your other devices.
+  - title: Your sources sync to your other devices.
     description: >-
       Sources you add on your Mac show up on your iPhone and iPad through **iCloud**, and the other way round.
       Pausing and notifications stay per device, so pausing on the Mac doesn't silence your phone.
 
-  - title: Polly can schedule downtime for a whole host.
+  - title: Polly can put a whole host in downtime.
     description: >-
       Open a Nagios problem and choose **Schedule downtime…**. Presets such as **until 09:00 tomorrow** fill
       in the end, **Applies to** can include all services on the host, and Polly can acknowledge the problem
       in the same go.
 
-  - title: You can turn off a Nagios server's notifications.
+  - title: You can switch off Nagios' notifications.
     platforms: [macos]
     description: >-
       Click a source in the menu bar panel for **Nagios notifications for everyone**. It switches off the
@@ -89,7 +89,7 @@ tips:
       bundles them into one notification per source, and stays silent about acknowledged problems and
       downtime.
 
-  - title: Web pages can offer an "Add to Polly" button.
+  - title: Web apps can have an Add to Polly button.
     description: >-
       A button on a web page can open Polly's add form, filled in. Polly never adds a source by itself, and a
       link never holds a password. See

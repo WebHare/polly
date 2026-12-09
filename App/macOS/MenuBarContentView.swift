@@ -73,6 +73,7 @@ private struct PopoverContent: View {
 
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
     @Environment(\.pollyTheme) private var theme
     @State private var listContentHeight: CGFloat = 0
     @State private var selectedID: String?
@@ -361,6 +362,13 @@ private struct PopoverContent: View {
                         .monospacedDigit()
                         .foregroundStyle(theme.faint)
                 }
+                // The name, as a quiet link to where Polly comes from. Kept clear of the resize corner.
+                Button("Polly") { openURL(PollyLinks.repository) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(theme.faint)
+                    .help("Polly on GitHub")
+                    .padding(.trailing, 6)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -398,6 +406,11 @@ private struct PopoverContent: View {
         // We're an LSUIElement (agent) app, so explicitly bring the window to the front.
         NSApplication.shared.activate()
     }
+}
+
+enum PollyLinks {
+    /// Where Polly is developed.
+    static let repository = URL(string: "https://github.com/WebHare/polly")!
 }
 
 /// A source in the panel's list; clicking it opens its detail.
