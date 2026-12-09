@@ -4,6 +4,8 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Added
 
 - **Recheck now** asks Nagios to run a check right away: in the problem detail, and in the context menu of a
