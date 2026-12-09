@@ -236,7 +236,9 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
 - **The menu bar icon is Polly's head plus a count.** Critical is a red pill with Polly on its back; the other
   states are monochrome templates, so the warning triangle of the design is not yellow there.
 - **Panel sizes to its content** up to about a quarter of the screen height, then scrolls. It can also be
-  resized by dragging; that size is remembered and a "Fit" button returns to automatic sizing.
+  resized by dragging its bottom edge or bottom-right corner (AppKit handle views, not the window's own resizing,
+  which would also move the top); that size is remembered and a double-click on either returns to automatic
+  sizing.
 - **Each problem shows its age** ("3m", "2h", "3d", largest unit only, refreshed every minute), with the
   exact duration and local start time on hover. The age is time since the service's last state change, so
   a warning escalating to critical restarts it.

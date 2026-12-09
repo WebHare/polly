@@ -25,7 +25,8 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
   more room for problems. On iPhone the "Problems" title and the sources button are gone as well; the Sources tab
   is right below.
 - macOS: resize the menu bar panel by dragging anywhere along its bottom edge (height) or its bottom-right corner;
-  the top no longer resizes it.
+  the top no longer resizes it. Double-click that edge to fit the panel to its content again (this replaces the
+  Fit button).
 
 ## [0.3.0] - 2026-11-30
 

@@ -261,7 +261,8 @@ sources that are not paused.
   - It sizes to its content up to about a quarter of the screen height, then scrolls.
   - The user can resize it by dragging its bottom: the bottom-right corner changes width and height, the rest of
     the bottom edge only the height. The pointer shows which, also when it comes in from outside the panel. That
-    size is remembered, and **Fit** returns to automatic sizing.
+    size is remembered; double-clicking the edge or the corner returns to automatic sizing.
+    - Why no button for that: a footer button for something rarely needed took room from Refresh, Settings and Quit.
     - The top and the sides don't resize it: the panel stays attached to the menu bar.
 - Clicking a problem slides the panel to its detail (see [Problem detail](#problem-detail)).
   - "‹ Problems" (or Escape) goes back; "2 of 6" with up/down buttons (or the arrow keys) steps through the

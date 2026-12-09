@@ -42,19 +42,22 @@ struct MenuBarContentView: View {
     @State private var currentHeight: CGFloat = 0
 
     var body: some View {
-        PopoverContent(userSized: panelHeight > 0) { panelHeight = 0 }
+        PopoverContent(userSized: panelHeight > 0)
             .frame(width: panelWidth, height: panelHeight > 0 ? panelHeight : nil)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { currentHeight = $0 }
             // The panel is resized at its bottom only: the edge changes the height, the bottom-right corner both. Not
-            // the window's own resizing, which also moves the top edge away from the menu bar.
+            // the window's own resizing, which also moves the top edge away from the menu bar. A double-click on
+            // either fits the panel to its content again.
             .overlay(alignment: .bottom) {
-                PanelResizer(mode: .height, size: size, resize: resize).frame(height: 8).frame(maxWidth: .infinity)
+                PanelResizer(mode: .height, size: size, resize: resize, fit: fit).frame(height: 8).frame(maxWidth: .infinity)
             }
             .overlay(alignment: .bottomTrailing) {
-                PanelResizer(mode: .corner, size: size, resize: resize).frame(width: 14, height: 14)
+                PanelResizer(mode: .corner, size: size, resize: resize, fit: fit).frame(width: 14, height: 14)
             }
             .pollyThemed()
     }
+
+    private func fit() { panelHeight = 0 }
 
     private func size() -> CGSize { CGSize(width: panelWidth, height: currentHeight) }
 
@@ -67,7 +70,6 @@ struct MenuBarContentView: View {
 
 private struct PopoverContent: View {
     let userSized: Bool
-    let fit: () -> Void
 
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.openWindow) private var openWindow
@@ -349,11 +351,6 @@ private struct PopoverContent: View {
                 Group {
                     Button("Refresh") { Task { await monitor.refreshAll() } }
                     Button("Settings…") { showSettings() }
-                    if userSized {
-                        Button("Fit", systemImage: "arrow.up.and.down.text.horizontal", action: fit)
-                            .labelStyle(.iconOnly)
-                            .help("Size the panel to fit its content again")
-                    }
                     Button("Quit") { NSApplication.shared.terminate(nil) }
                 }
                 .buttonStyle(PollyButtonStyle(horizontal: 10, vertical: 3, radius: 6))
@@ -588,6 +585,8 @@ private struct PanelResizer: NSViewRepresentable {
     /// The panel's size now.
     var size: () -> CGSize
     var resize: (CGSize) -> Void
+    /// Sizes the panel to its content again (double-click).
+    var fit: () -> Void
 
     func makeNSView(context: Context) -> HandleView {
         let view = HandleView()
@@ -599,12 +598,14 @@ private struct PanelResizer: NSViewRepresentable {
         view.mode = mode
         view.size = size
         view.resize = resize
+        view.fit = fit
     }
 
     final class HandleView: NSView {
         var mode = Mode.height
         var size: () -> CGSize = { .zero }
         var resize: (CGSize) -> Void = { _ in }
+        var fit: () -> Void = {}
         /// The pointer on screen and the panel's size when the drag started.
         private var start: (mouse: NSPoint, size: CGSize)?
 
@@ -632,6 +633,11 @@ private struct PanelResizer: NSViewRepresentable {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
         override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                start = nil
+                fit()
+                return
+            }
             start = (NSEvent.mouseLocation, size())
         }
 
