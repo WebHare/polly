@@ -5,6 +5,7 @@ import SwiftUI
 struct PollyApp: App {
     @State private var monitor: MonitorModel
     #if os(macOS)
+    @State private var mcp: MCPService
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     #else
     @Environment(\.scenePhase) private var scenePhase
@@ -29,6 +30,10 @@ struct PollyApp: App {
         Notifier.shared.install(on: monitor)
         #if os(macOS)
         monitor.startPolling()
+        let mcp = MCPService(monitor: monitor,
+                             version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
+        mcp.apply()
+        _mcp = State(initialValue: mcp)
         #endif
         _monitor = State(initialValue: monitor)
     }
@@ -46,6 +51,7 @@ struct PollyApp: App {
         Window("Polly Settings", id: WindowID.servers) {
             SettingsView()
                 .environment(monitor)
+                .environment(mcp)
         }
         // The design draws the sidebar up to the top edge, under the window buttons.
         .windowStyle(.hiddenTitleBar)

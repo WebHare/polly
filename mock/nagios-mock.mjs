@@ -4,7 +4,7 @@
 //   node mock/nagios-mock.mjs [--port 8080] [--interval 15] [--user nagiosadmin] [--password nagios] [--token polly-token]
 //                             [--no-auth] [--no-rotate]
 //
-// Serves /nagios/cgi-bin/statusjson.cgi (programstatus, hostcount, servicecount, servicelist, hostlist)
+// Serves /nagios/cgi-bin/statusjson.cgi (programstatus, hostcount, servicecount, servicelist, hostlist, host)
 // with made-up hosts/services that slowly rotate through OK/WARNING/CRITICAL/UNKNOWN and host DOWN/UNREACHABLE.
 // Also serves /nagios/cgi-bin/extinfo.cgi (host and service pages with action/notes links) and /nagios/cgi-bin/cmd.cgi with
 // the commands Polly uses: acknowledge a service problem (cmd_typ 34) or a host problem (33), schedule downtime for a host (55), a service
@@ -234,6 +234,24 @@ function parseStatusFilter(value, table) {
   return new Set(value.split(/[\s+]+/).map((s) => table[s.toLowerCase()]).filter(Boolean));
 }
 
+function hostDetails(name, h) {
+  return {
+    name,
+    status: h.status,
+    last_state_change: h.lastChange,
+    last_check: Date.now() - Math.floor(Math.random() * 60_000),
+    plugin_output: h.status === HOST.up ? "PING OK" : "PING CRITICAL - Packet loss = 100%",
+    long_plugin_output: "",
+    problem_has_been_acknowledged: h.ack != null,
+    acknowledgement_type: h.ack?.type ?? ACK.none,
+    scheduled_downtime_depth: downtimeDepth(name),
+    state_type: 1,
+    current_attempt: h.status === HOST.up ? 1 : 10,
+    max_attempts: 10,
+    next_check: Date.now() + 45_000,
+  };
+}
+
 function handleQuery(params) {
   const query = params.get("query");
   const details = params.get("details") === "true";
@@ -261,32 +279,30 @@ function handleQuery(params) {
       const hostlist = {};
       for (const [name, h] of hosts) {
         if (filter && !filter.has(h.status)) continue;
-        hostlist[name] = details
-          ? {
-              name,
-              status: h.status,
-              last_state_change: h.lastChange,
-              last_check: Date.now() - Math.floor(Math.random() * 60_000),
-              plugin_output: h.status === HOST.up ? "PING OK" : "PING CRITICAL - Packet loss = 100%",
-              long_plugin_output: "",
-              problem_has_been_acknowledged: h.ack != null,
-              acknowledgement_type: h.ack?.type ?? ACK.none,
-              scheduled_downtime_depth: downtimeDepth(name),
-              state_type: 1,
-              current_attempt: h.status === HOST.up ? 1 : 10,
-              max_attempts: 10,
-              next_check: Date.now() + 45_000,
-            }
-          : h.status;
+        hostlist[name] = details ? hostDetails(name, h) : h.status;
       }
       return envelope(query, { selectors: {}, hostlist });
     }
 
+    // One host with all its details; Nagios answers an unknown host with "Option Value Invalid".
+    case "host": {
+      const name = params.get("hostname");
+      if (!name) return envelope(query, undefined, RESULT.optionMissing, "Host information requested, but no host name specified.");
+      const h = hosts.get(name);
+      if (!h) return envelope(query, undefined, RESULT.optionValueInvalid, `The host '${name}' could not be found.`);
+      return envelope(query, { host: hostDetails(name, h) });
+    }
+
     case "servicelist": {
       const filter = parseStatusFilter(params.get("servicestatus"), SERVICE);
+      const hostname = params.get("hostname");
+      if (hostname && !hosts.has(hostname)) {
+        return envelope(query, undefined, RESULT.optionValueInvalid, `The host '${hostname}' could not be found.`);
+      }
       const servicelist = {};
       for (const s of services) {
         if (filter && !filter.has(s.status)) continue;
+        if (hostname && s.host !== hostname) continue;
         servicelist[s.host] ??= {};
         servicelist[s.host][s.name] = details
           ? {

@@ -79,6 +79,23 @@ struct MockIntegrationTests {
         #expect(source.availableHosts(in: inventory).contains("db1.example.com"))
     }
 
+    @Test func hostDetailListsEveryCheckOfTheHost() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        let detail = try await client().fetchHost(host)
+        #expect(detail.name == host)
+        #expect(detail.host.state == .up)
+        #expect(detail.services.contains { $0.name == "HTTP" && $0.state == .critical && !$0.longOutput.isEmpty })
+        #expect(detail.services.contains { $0.state == .ok })
+        #expect(Set(detail.services.map(\.name)).count == detail.services.count)
+        try await control("/mock/sethost?host=\(host)&status=down")
+        #expect(try await client().fetchHost(host).host.state == .down)
+        await #expect(throws: NagiosClientError.queryFailed("The host 'nope.example.com' could not be found.")) {
+            try await client().fetchHost("nope.example.com")
+        }
+        try await control("/mock/reset")
+    }
+
     @Test func statusCarriesCheckDetails() async throws {
         try await control("/mock/reset")
         #expect(try await client().fetchStatus().problems.isEmpty)

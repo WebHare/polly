@@ -9,6 +9,7 @@ struct SettingsView: View {
         case servers = "Sources"
         case ignoredHosts = "Ignored Hosts"
         case alerts = "Alerts"
+        case mcp = "MCP"
         case team = "Team"
         case account = "Account"
         case about = "About Polly"
@@ -20,6 +21,7 @@ struct SettingsView: View {
             case .servers: Color(hex: 0x2B6FE6)
             case .ignoredHosts: Color(hex: 0x58728C)
             case .alerts: Color(hex: 0xFF9F1C)
+            case .mcp: Color(hex: 0xD9577A)
             case .team: Color(hex: 0x1E9E63)
             case .account: Color(hex: 0x7C6CF0)
             case .about: Color(hex: 0x7D869B)
@@ -39,6 +41,7 @@ struct SettingsView: View {
                     case .servers: ServersPane()
                     case .ignoredHosts: IgnoredHostsView()
                     case .alerts: AlertsPane()
+                    case .mcp: MCPPane()
                     case .team: TeamPane()
                     case .account: NotBuiltPane(title: pane.rawValue)
                     case .about: AboutPane()
@@ -108,7 +111,7 @@ private struct SettingsSidebar: View {
 
 // MARK: - Shared pieces
 
-private struct PaneHeader: View {
+struct PaneHeader: View {
     let title: String
     let subtitle: String
     @Environment(\.pollyTheme) private var theme
@@ -135,16 +138,16 @@ private struct CardModifier: ViewModifier {
 }
 
 extension View {
-    fileprivate func settingsCard(filled: Bool = true) -> some View { modifier(CardModifier(filled: filled)) }
+    func settingsCard(filled: Bool = true) -> some View { modifier(CardModifier(filled: filled)) }
 }
 
-private struct RowDivider: View {
+struct RowDivider: View {
     @Environment(\.pollyTheme) private var theme
     var body: some View { Rectangle().fill(theme.rowDivider).frame(height: 1) }
 }
 
 /// Title, 12 pt subtitle and a switch: the filter row of the design.
-private struct SwitchRow<Accessory: View>: View {
+struct SwitchRow<Accessory: View>: View {
     let title: String
     let subtitle: String
     @Binding var isOn: Bool

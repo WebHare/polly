@@ -188,6 +188,15 @@ node mock/nagios-mock.mjs --no-rotate &
 POLLY_MOCK_URL=http://localhost:8080 swift test --package-path Packages/PollyKit --filter MockIntegrationTests
 ```
 
+`MCPListenerTests` and `MCPServiceTests` open real sockets on `127.0.0.1` (a random port), so they need no
+mock. To try the MCP server of a running app with Claude Code without changing your Claude Code configuration,
+put the server in a temporary file and point one session at it:
+
+```sh
+printf '{"mcpServers":{"Polly":{"type":"http","url":"http://127.0.0.1:7659/mcp","headers":{"Authorization":"Bearer %s"}}}}' "$TOKEN" > /tmp/polly-mcp.json
+echo "Which servers are down?" | claude -p --strict-mcp-config --mcp-config /tmp/polly-mcp.json --allowedTools "mcp__Polly__list_problems"
+```
+
 The tests put the mock into a known state through endpoints that need no login:
 
 | Endpoint | Effect |

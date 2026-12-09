@@ -29,6 +29,7 @@
 		D010D679D247C02694A7B3EE /* PollyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC2FAB90B0B60484B906A00 /* PollyApp.swift */; };
 		EC5F3F0EC120BBEC4B69F976 /* MenuBarIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 922DC996571A754701F1C24C /* MenuBarIcon.swift */; platformFilters = (macos, ); };
 		FAAFAE346268B1B7809C42D6 /* ServerFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3994B22C3BB7A22D05A67B6 /* ServerFormView.swift */; platformFilters = (ios, ); };
+		FB7FFB42C441510EADB15E98 /* MCPPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85441A2BDD8A71DD786E5683 /* MCPPane.swift */; platformFilters = (macos, ); };
 		FC49AAEDAFDC426CB7CF5190 /* ProblemsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 080314FCE6787B83F66412F2 /* ProblemsScreen.swift */; platformFilters = (ios, ); };
 /* End PBXBuildFile section */
 
@@ -49,6 +50,7 @@
 		5F30EFE40D0F1FACB5272BA4 /* ProblemDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProblemDetailView.swift; sourceTree = "<group>"; };
 		7E50A3F6EDB91E68D55B066F /* IgnoredHostsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IgnoredHostsView.swift; sourceTree = "<group>"; };
 		81B90C0EAC47CF7AA6F82576 /* PhoneDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneDesign.swift; sourceTree = "<group>"; };
+		85441A2BDD8A71DD786E5683 /* MCPPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPPane.swift; sourceTree = "<group>"; };
 		8B1FA4E848468CBF78530E65 /* Polly-iCloud.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Polly-iCloud.entitlements"; sourceTree = "<group>"; };
 		922DC996571A754701F1C24C /* MenuBarIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarIcon.swift; sourceTree = "<group>"; };
 		99236F4F65BD9D0C4256A359 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 			isa = PBXGroup;
 			children = (
 				1D1A3900AF7542B852886F12 /* DockIcon.swift */,
+				85441A2BDD8A71DD786E5683 /* MCPPane.swift */,
 				1D91E0CA2C4C2450C1FF6691 /* MenuBarContentView.swift */,
 				922DC996571A754701F1C24C /* MenuBarIcon.swift */,
 				8B1FA4E848468CBF78530E65 /* Polly-iCloud.entitlements */,
@@ -245,6 +248,7 @@
 				829E409BF4448BA863387845 /* CommandFormView.swift in Sources */,
 				3795C88B3DFC5ED95812685E /* DockIcon.swift in Sources */,
 				4B7E89821BF9A9A62A164ED2 /* IgnoredHostsView.swift in Sources */,
+				FB7FFB42C441510EADB15E98 /* MCPPane.swift in Sources */,
 				C179B8117D58EF760F919BDE /* MenuBarContentView.swift in Sources */,
 				EC5F3F0EC120BBEC4B69F976 /* MenuBarIcon.swift in Sources */,
 				009A692083ED214116788927 /* Notifier.swift in Sources */,

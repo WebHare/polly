@@ -9,6 +9,9 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 - Choose how often Polly checks each source in its settings: every 5 seconds, 15 seconds, 1 minute (the
   default), 5 minutes or 15 minutes. Each source is checked on its own schedule, so a slow one never holds up
   the others. The interval is shared with your other devices through iCloud.
+- macOS: an MCP server, so AI assistants such as Claude Code can ask Polly which servers are down and read the
+  checks of a host and their full output. Off by default: turn it on in Settings → MCP, which also shows the
+  token and the command that adds Polly to Claude Code. It listens on this Mac only and can only read.
 
 ## [0.3.0] - 2026-11-30
 

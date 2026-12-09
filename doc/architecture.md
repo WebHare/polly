@@ -89,6 +89,26 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
   override is for testing; normal Compose runs Polly alone. No registry image is published.
 - See [DEVELOPERS.md](../DEVELOPERS.md#web-service) for startup, password hashing, runtime limits and real HTTP tests.
 
+### MCP server
+
+- **The macOS app serves MCP itself** instead of a separate `polly-mcp` program. A separate program can't read
+  the app's sandboxed settings or its keychain passwords, so the user would have to enter every source twice;
+  the app already has the latest status.
+- **Streamable HTTP on loopback, not stdio.** A stdio server is started by the assistant, and would have to talk
+  to the running app anyway. Claude Code connects to an HTTP URL directly. Claude Desktop is left out for now:
+  its custom connectors connect from Anthropic's cloud and can't reach `127.0.0.1`; it would need a `.mcpb`
+  extension with a stdio-to-HTTP bridge.
+- **No Vapor in the app** (see Web service). `MCPListener` uses Network.framework and a minimal HTTP/1.1 parser
+  (`HTTPMessage`), as MCP only needs `POST` with a JSON body. Only JSON responses, no server-sent events, no
+  sessions: every tool is a single request and answer.
+- **Protocol and tools are plain PollyKit code** (`MCPServer`, `MCPTools`), tested without sockets. The listener
+  passes each request to the main actor, where `MCPTools` reads `MonitorModel`.
+- **`get_host` is the only tool that makes a request** (`MonitorBackend.fetchHost`, Nagios `query=host` and
+  `servicelist` with `hostname`), because polling only fetches problems.
+- **The token is compared in constant time** and kept with the source passwords, so `passwordStorage: file`
+  still guarantees the keychain is never touched.
+- The app needs `com.apple.security.network.server` to accept connections.
+
 ### Backends
 
 - **`MonitorBackend` is the only thing the rest of the app knows about a monitoring system**: test the

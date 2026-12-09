@@ -57,6 +57,8 @@ public struct BackendCapabilities: OptionSet, Sendable {
     public static let commands = BackendCapabilities(rawValue: 1 << 1)
     /// `setNotificationsEnabled(_:)` works.
     public static let monitorNotifications = BackendCapabilities(rawValue: 1 << 2)
+    /// `fetchHost(_:)` works.
+    public static let hostDetails = BackendCapabilities(rawValue: 1 << 4)
 }
 
 public enum CommandKind: String, Sendable {
@@ -183,6 +185,8 @@ public protocol MonitorBackend: Sendable {
     /// Turns the monitoring system's own notifications to all its contacts on or off. Sent once, never retried;
     /// the change shows in a later `fetchStatus()`.
     func setNotificationsEnabled(_ enabled: Bool) async throws
+    /// One host with all its checks, healthy ones included, asked for right now.
+    func fetchHost(_ name: String) async throws -> HostDetail
 }
 
 public extension MonitorBackend {
@@ -202,5 +206,9 @@ public extension MonitorBackend {
 
     func setNotificationsEnabled(_ enabled: Bool) async throws {
         throw BackendError("Notifications can't be switched for this source type.")
+    }
+
+    func fetchHost(_ name: String) async throws -> HostDetail {
+        throw BackendError("Host details are not supported for this source type.")
     }
 }

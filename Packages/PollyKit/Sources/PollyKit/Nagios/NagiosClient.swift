@@ -52,7 +52,7 @@ public struct NagiosClient: MonitorBackend {
         authHeader = server.authHeader
     }
 
-    public var capabilities: BackendCapabilities { [.links, .relatedLinks, .commands, .monitorNotifications] }
+    public var capabilities: BackendCapabilities { [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails] }
 
     /// Connectivity check: runs the cheap `programstatus` query and verifies the answer.
     public func testConnection() async throws {
@@ -123,6 +123,17 @@ public struct NagiosClient: MonitorBackend {
             throw NagiosClientError.empty
         }
         return status
+    }
+
+    /// The host check (`query=host`) and every service on the host (`servicelist` with `hostname`), whatever their state.
+    public func fetchHost(_ name: String) async throws -> HostDetail {
+        let hostname = URLQueryItem(name: "hostname", value: name)
+        let host: StatusJSONEnvelope<HostPayload> = try await get(query: "host", extra: [hostname])
+        let services: StatusJSONEnvelope<ServiceListPayload> =
+            try await get(query: "servicelist", extra: [hostname, URLQueryItem(name: "details", value: "true")])
+        guard let hostData = host.data else { throw NagiosClientError.invalidResponse }
+        return HostDetail(name: name, host: hostData.host.check(named: ""),
+                          services: services.data?.checks(of: name) ?? [], fetchedAt: Date())
     }
 
     // MARK: - Links and commands
@@ -403,6 +414,11 @@ struct HostListPayload: Decodable {
     }
 }
 
+/// `query=host`: `{"host": {"name": "host1", "status": 2, ...}}`, with the same fields as a detailed service.
+struct HostPayload: Decodable {
+    var host: ServiceListPayload.Entry
+}
+
 /// With `details=true`: `{"servicelist": {"host1": {"HTTP": {"status": 16, "last_state_change": 1731590000000, ...}}}}`.
 /// Without details each service maps to just the status number; both forms are accepted.
 struct ServiceListPayload: Decodable {
@@ -455,6 +471,30 @@ struct ServiceListPayload: Decodable {
             }
         }
 
+        /// This entry as a check of any state; `name` is empty for the host check.
+        func check(named name: String) -> CheckDetail {
+            let state: CheckState
+            if name.isEmpty {
+                state = switch NagiosHostState(rawValue: status) {
+                case .up: .up
+                case .down: .down
+                case .unreachable: .unreachable
+                case .pending, nil: .pending
+                }
+            } else {
+                state = switch NagiosServiceState(rawValue: status) {
+                case .ok: .ok
+                case .warning: .warning
+                case .critical: .critical
+                case .unknown: .unknown
+                case .pending, nil: .pending
+                }
+            }
+            return CheckDetail(name: name, state: state, output: output, longOutput: longOutput, since: lastStateChange,
+                               lastCheck: lastCheck, nextCheck: nextCheck, acknowledged: acknowledged,
+                               downtimeDepth: downtimeDepth, checkAttempt: checkAttempt)
+        }
+
         /// statusjson.cgi times are milliseconds since the epoch; 0 means "never".
         private static func date(_ container: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) throws -> Date? {
             guard let millis = try container.decodeIfPresent(Double.self, forKey: key), millis > 0 else { return nil }
@@ -463,6 +503,11 @@ struct ServiceListPayload: Decodable {
     }
 
     var servicelist: [String: [String: Entry]]
+
+    /// All services of `host`, whatever their state, sorted by name.
+    func checks(of host: String) -> [CheckDetail] {
+        (servicelist[host] ?? [:]).map { $0.value.check(named: $0.key) }.sorted { $0.name < $1.name }
+    }
 
     var problems: [ServiceProblem] {
         servicelist.flatMap { host, services in
