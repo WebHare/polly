@@ -363,11 +363,14 @@ private struct PopoverContent: View {
                         .foregroundStyle(theme.faint)
                 }
                 // The name, as a quiet link to where Polly comes from. Kept clear of the resize corner.
-                Button("Polly") { openURL(PollyLinks.repository) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(theme.faint)
-                    .help("Polly on GitHub")
+                Button { openURL(PollyLinks.repository) } label: {
+                    Text("Polly").fontWeight(.bold)
+                        + Text(BuildInfo.current.version.map { " \($0)" } ?? "").monospacedDigit()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(theme.faint)
+                .help("Polly on GitHub")
                     .padding(.trailing, 6)
             }
             .padding(.horizontal, 10)

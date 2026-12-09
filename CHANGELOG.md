@@ -26,7 +26,8 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
   is right below.
 - macOS: resize the menu bar panel by dragging anywhere along its bottom edge (height) or its bottom-right corner;
   the top no longer resizes it. Double-click that edge to fit the panel to its content again (this replaces the
-  Fit button). The name Polly in the bottom right corner of the panel links to Polly on GitHub.
+  Fit button). The name Polly and its version in the bottom right corner of the panel link to Polly on
+  GitHub.
 
 ## [0.3.0] - 2026-11-30
 

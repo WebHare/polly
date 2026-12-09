@@ -252,8 +252,8 @@ sources that are not paused.
     - Why: a paused source is easy to forget; the icon is always in sight.
 - The panel shows the overview, the list of sources with their state, and **Refresh**, **Settings…** and
   **Quit**.
-  - The name **Polly** sits in the bottom right corner of the footer, faint, without a logo; clicking it opens
-    https://github.com/WebHare/polly in the browser.
+  - The name **Polly** and its version ("Polly 0.3.1") sit in the bottom right corner of the footer, faint, without
+    a logo; clicking it opens https://github.com/WebHare/polly in the browser.
     - Why no logo or header: a header with Polly took room and cluttered the panel; the name is enough branding.
   - It lists the enabled sources; disabled ones are left out, paused ones show their pause icon and line.
   - The footer says "Retrying in 46 s" when a source is unreachable, "Checking…", "Paused", "No sources" or
