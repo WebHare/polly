@@ -29,10 +29,16 @@ public struct CheckDetail: Equatable, Sendable {
     public var acknowledged: Bool
     public var downtimeDepth: Int
     public var checkAttempt: CheckAttempt?
+    /// For an item of a feed: its own key, deadline, page and extra facts (see `ServiceProblem`).
+    public var itemID: String?
+    public var due: Date?
+    public var link: URL?
+    public var fields: [ProblemField]
 
     public init(name: String, state: CheckState, output: String = "", longOutput: String = "", since: Date? = nil,
                 lastCheck: Date? = nil, nextCheck: Date? = nil, acknowledged: Bool = false, downtimeDepth: Int = 0,
-                checkAttempt: CheckAttempt? = nil) {
+                checkAttempt: CheckAttempt? = nil, itemID: String? = nil, due: Date? = nil, link: URL? = nil,
+                fields: [ProblemField] = []) {
         self.name = name
         self.state = state
         self.output = output
@@ -43,10 +49,14 @@ public struct CheckDetail: Equatable, Sendable {
         self.acknowledged = acknowledged
         self.downtimeDepth = downtimeDepth
         self.checkAttempt = checkAttempt
+        self.itemID = itemID
+        self.due = due
+        self.link = link
+        self.fields = fields
     }
 }
 
-/// A host with all its checks, fetched on request (`MonitorBackend.fetchHost`).
+/// A host with all its checks, fetched on request (`MonitorBackend.fetchHost`). For a feed, a group with its items.
 public struct HostDetail: Equatable, Sendable {
     public var name: String
     /// The host check itself.

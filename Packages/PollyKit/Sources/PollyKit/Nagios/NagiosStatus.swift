@@ -188,10 +188,32 @@ public struct ServerStatus: Equatable, Sendable {
     public var itemNoun: ItemNoun? = nil
     /// When the source's data was last written, for a feed file: its modification time.
     public var updatedAt: Date? = nil
+    /// The items that are fine, for a source whose answer lists them too (a feed); nil for a source that only lists
+    /// its problems. They are never problems: only `services.ok` counts them.
+    public var okItems: [ServiceProblem]? = nil
+
+    /// Every check of the source per host (for a feed: every item per group), A–Z, when the answer itself lists
+    /// them all, so All needs no request of its own; nil when it doesn't.
+    /// A group has no state of its own, so it is reported as a host that is up: it is shown by its items.
+    public var allHosts: [HostDetail]? {
+        guard let okItems else { return nil }
+        return Dictionary(grouping: problems + okItems, by: \.host)
+            .map { name, items in
+                let checks = items.map { item in
+                    CheckDetail(name: item.service, state: CheckState(item.severity), output: item.output,
+                                longOutput: item.longOutput, since: item.since, lastCheck: item.lastCheck,
+                                acknowledged: item.acknowledged, itemID: item.itemID, due: item.due, link: item.link,
+                                fields: item.fields)
+                }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                return HostDetail(name: name, host: CheckDetail(name: "", state: .up), services: checks, fetchedAt: fetchedAt)
+            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
     func excluding(hosts ignored: Set<String>) -> Self {
         var result = self
         result.problems = problems.filter { !ignored.contains($0.host) }
+        result.okItems = okItems?.filter { !ignored.contains($0.host) }
         // Aggregate counts come from separate requests. Only named problems can be attributed to a host.
         result.hosts.down = result.problems.filter { $0.hostState == .down }.count
         result.hosts.unreachable = result.problems.filter { $0.hostState == .unreachable }.count

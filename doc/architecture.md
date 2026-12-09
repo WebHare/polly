@@ -129,6 +129,12 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
 - **The All filter's checks are fetched on demand.** `MonitorModel.setShowingAll(_:)` turns fetching
   `fetchAllHosts()` on, after each refresh of a source, and off again; `AllChecksList` turns the answers (or, for
   a source without `.allChecks`, its problems) into the sections, hosts and rows the views show.
+  - A feed's answer already holds every item: `FeedDocument` keeps the OK items apart in `ServerStatus.okItems`
+    (never in `problems`, so mood, chips and notifications don't see them), and `ServerStatus.allHosts` groups
+    problems and OK items into `HostDetail`s, one per feed group with the host check as up. The model uses that
+    from the last refresh instead of calling `fetchAllHosts()`, so All costs a feed no request; `FeedClient`'s
+    own `fetchAllHosts()` does one fetch. `CheckDetail` carries an item's id, due date, link and fields, so a
+    row opened from All is the same `ServiceProblem` the feed reported.
 
 ### Talking to Nagios
 

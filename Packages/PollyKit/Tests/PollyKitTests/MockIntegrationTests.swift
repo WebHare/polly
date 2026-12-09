@@ -246,6 +246,14 @@ struct MockIntegrationTests {
         #expect(quiet.problems.isEmpty)
         #expect(quiet.services.ok > 0)
         #expect(quiet.summaryLine.hasSuffix("checks OK"))
+        // Its OK checks are listed as OK items, so All shows them.
+        let okItems = try #require(quiet.okItems)
+        #expect(okItems.count == quiet.services.ok)
+        let healthy = try #require(okItems.first { $0.host == host && $0.service == "HTTP" })
+        #expect(healthy.severity == .ok)
+        #expect(healthy.link?.path() == "/nagios/cgi-bin/extinfo.cgi")
+        let all = try await feed().fetchAllHosts()
+        #expect(all.contains { $0.name == host && $0.services.contains { $0.name == "HTTP" && $0.state == .ok } })
 
         try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
         try await control("/mock/sethost?host=db1.example.com&status=down")
@@ -257,6 +265,7 @@ struct MockIntegrationTests {
         #expect(http.link?.path() == "/nagios/cgi-bin/extinfo.cgi")
         #expect(http.fields.first?.label == "Host")
         #expect(busy.problems.contains { $0.host == "db1.example.com" && $0.service == "Host down" })
+        #expect(!(busy.okItems ?? []).contains { $0.id == http.id })
 
         _ = try await feed(header: "Authorization", password: "Bearer polly-token").fetchStatus()
         await #expect(throws: FeedError.http(401, "unauthorized")) {

@@ -49,7 +49,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
         switch self {
         case .nagios: [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails, .recheck, .allChecks]
         case .url: []
-        case .feed: [.links]
+        case .feed: [.links, .allChecks]
         }
     }
 }

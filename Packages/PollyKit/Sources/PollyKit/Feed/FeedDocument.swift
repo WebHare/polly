@@ -45,7 +45,8 @@ public enum FeedError: LocalizedError, Equatable, Sendable {
 }
 
 /// Reads a Polly feed: a JSON document listing what needs attention. The format is described in
-/// doc/feed-format.md. Every listed item is a problem; what is fine is only counted (`okCount`).
+/// doc/feed-format.md. Every item in `items` is a problem. What is fine is listed in `okItems`, or, in a feed
+/// without that list, only counted (`okCount`). OK items are kept apart and never count as problems.
 public enum FeedDocument {
     /// The format versions this Polly reads.
     public static let version = 1
@@ -77,11 +78,17 @@ public enum FeedDocument {
             noun = ItemNoun(one: one, other: other)
         }
 
+        var rawOKItems: [JSONValue]?
+        if let value = json["okItems"], value != .null {
+            guard case .array(let list) = value else { throw FeedError.invalid("The feed's \"okItems\" must be a list.") }
+            rawOKItems = list
+        }
+
         var services = ServiceCounts(ok: okCount)
         var problems: [ServiceProblem] = []
         var ids = Set<String>()
         for (index, raw) in rawItems.enumerated() {
-            let problem = try item(raw, number: index + 1, feedLink: feedLink, fetchedAt: fetchedAt)
+            let problem = try item(raw, label: "Feed item #\(index + 1)", isOK: false, feedLink: feedLink, fetchedAt: fetchedAt)
             guard ids.insert(problem.id).inserted else {
                 throw FeedError.invalid("Feed item #\(index + 1) has the same id as an earlier item: \"\(problem.id)\".")
             }
@@ -93,14 +100,27 @@ public enum FeedDocument {
             }
             problems.append(problem)
         }
+        var okItems: [ServiceProblem] = []
+        for (index, raw) in (rawOKItems ?? []).enumerated() {
+            let label = "Feed OK item #\(index + 1)"
+            let okItem = try item(raw, label: label, isOK: true, feedLink: feedLink, fetchedAt: fetchedAt)
+            guard ids.insert(okItem.id).inserted else {
+                throw FeedError.invalid("\(label) has the same id as an earlier item: \"\(okItem.id)\".")
+            }
+            okItems.append(okItem)
+        }
+        // A listed OK item says what is fine; okCount is only for feeds that don't list them.
+        if rawOKItems != nil { services.ok = okItems.count }
         // Worst first; the feed's own order within a severity.
         let sorted = problems.enumerated().sorted { ($0.element.severity, $1.offset) > ($1.element.severity, $0.offset) }
             .map(\.element)
-        return ServerStatus(hosts: HostCounts(), services: services, problems: sorted, fetchedAt: fetchedAt, itemNoun: noun)
+        return ServerStatus(hosts: HostCounts(), services: services, problems: sorted, fetchedAt: fetchedAt, itemNoun: noun,
+                            okItems: okItems)
     }
 
-    private static func item(_ raw: JSONValue, number: Int, feedLink: URL?, fetchedAt: Date) throws -> ServiceProblem {
-        func fail(_ message: String) -> FeedError { .invalid("Feed item #\(number) \(message)") }
+    /// One item of `items`, or of `okItems` when `isOK`. `label` names it in error messages ("Feed item #2").
+    private static func item(_ raw: JSONValue, label: String, isOK: Bool, feedLink: URL?, fetchedAt: Date) throws -> ServiceProblem {
+        func fail(_ message: String) -> FeedError { .invalid("\(label) \(message)") }
         func text(_ key: String) throws -> String {
             guard let value = raw[key]?.string else { throw fail("has no \"\(key)\".") }
             return value
@@ -122,13 +142,23 @@ public enum FeedDocument {
         let group = try text("group")
         let title = try text("title")
         guard !title.isEmpty else { throw fail("has no \"title\".") }
-        let severityText = try text("severity")
         let severity: Severity
-        switch severityText.lowercased() {
-        case "critical": severity = .critical
-        case "warning": severity = .warning
-        case "unknown": severity = .unknown
-        default: throw fail("has severity \"\(severityText)\"; it must be critical, warning or unknown.")
+        if isOK {
+            // "ok", or left out: an OK item is never a problem, whatever it says.
+            if let value = raw["severity"], value != .null {
+                guard let text = value.string, text.lowercased() == "ok" else {
+                    throw fail("has severity \(value.string.map { "\"\($0)\"" } ?? "that is not a text"); it must be ok or left out.")
+                }
+            }
+            severity = .ok
+        } else {
+            let severityText = try text("severity")
+            switch severityText.lowercased() {
+            case "critical": severity = .critical
+            case "warning": severity = .warning
+            case "unknown": severity = .unknown
+            default: throw fail("has severity \"\(severityText)\"; it must be critical, warning or unknown.")
+            }
         }
         var acknowledged = false
         if let value = raw["acknowledged"], value != .null {

@@ -71,7 +71,7 @@ public extension ServiceProblem {
         self.init(host: host, service: check.name, severity: check.state.severity, since: check.since, output: check.output,
                   longOutput: check.longOutput, lastCheck: check.lastCheck, acknowledged: check.acknowledged,
                   downtimeDepth: check.downtimeDepth, checkAttempt: check.checkAttempt, nextCheck: check.nextCheck,
-                  hostState: hostState)
+                  hostState: hostState, itemID: check.itemID, due: check.due, link: check.link, fields: check.fields)
     }
 }
 

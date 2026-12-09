@@ -27,7 +27,7 @@ extension TransportTests {
         defer { StubProtocol.handler = nil }
 
         let backend = try feedServer(username: "alice").makeBackend(password: "s3cret", session: StubProtocol.session())
-        #expect(backend.capabilities == [.links])
+        #expect(backend.capabilities == [.links, .allChecks])
         let status = try await backend.fetchStatus()
         #expect(status.problems.map(\.title) == ["Crash"])
         #expect(try backend.checkURL(for: status.problems[0]) == URL(string: "https://portal.test/ticket/1"))
@@ -37,6 +37,55 @@ extension TransportTests {
         #expect(request.url?.absoluteString == "https://portal.test/polly/feed?list=mine")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Basic " + Data("alice:s3cret".utf8).base64EncodedString())
+    }
+
+    /// OK items are listed in All, but never notify or count as problems; All reuses the feed of the last refresh.
+    @MainActor @Test func feedOKItemsShowInAllWithoutNotifying() async throws {
+        let requests = Box(0)
+        let body = Box("""
+            {"polly":1,"items":[],"okItems":[{"id":"t1","group":"acme","title":"Crash","url":"https://portal.test/ticket/1"}]}
+            """)
+        StubProtocol.handler = { _ in
+            requests.value += 1
+            return .init(body: body.value)
+        }
+        defer { StubProtocol.handler = nil }
+
+        let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore())
+        var feed = feedServer(header: "X-API-Key")
+        feed.notifications = true
+        try store.add(feed, password: "k3y")
+        let model = MonitorModel(store: store, session: StubProtocol.session())
+        var received: [ProblemChanges] = []
+        model.onProblemChanges = { _, changes in received.append(changes) }
+        await model.refreshAll()
+
+        body.value = """
+            {"polly":1,"items":[],"okItems":[{"id":"t1","group":"acme","title":"Crash"},{"id":"t2","group":"acme","title":"New"}]}
+            """
+        await model.refreshAll()
+        #expect(received.isEmpty)
+        #expect(model.summary.mood == .ok)
+        #expect(model.summary.groups.isEmpty)
+        #expect(model.summary.checkCount == 2)
+
+        let before = requests.value
+        await model.setShowingAll(true)
+        #expect(requests.value == before)
+        let list = AllChecksList(servers: model.servers, states: model.states, allHosts: model.allHosts)
+        #expect(list.entries.map(\.problem.id) == ["t1", "t2"])
+        #expect(list.entries.allSatisfy { $0.problem.severity == .ok })
+
+        // A refresh while All is shown updates All from the same answer.
+        body.value = """
+            {"polly":1,"items":[{"id":"t2","group":"acme","title":"New","severity":"critical"}],
+             "okItems":[{"id":"t1","group":"acme","title":"Crash"}]}
+            """
+        await model.refreshAll()
+        #expect(requests.value == before + 1)
+        #expect(received.map { $0.raised.map(\.id) } == [["t2"]])
+        let updated = AllChecksList(servers: model.servers, states: model.states, allHosts: model.allHosts)
+        #expect(updated.entries.map(\.problem.id) == ["t2", "t1"])
     }
 
     @Test func feedSendsACustomHeaderInsteadOfBasicAuthentication() async throws {
