@@ -238,11 +238,32 @@ struct ProblemsScreen: View {
                 .foregroundStyle(theme.faint)
                 .lineSpacing(6)
                 .padding(.top, 8)
+                if summary.screen == .ok {
+                    // Centered in the room between the text and the tab bar.
+                    DidYouKnowTicker(large: true)
+                        // A little wider than the text above, so the longer tips fit on one line.
+                        .padding(.horizontal, -24)
+                        .frame(maxHeight: .infinity)
+                }
             }
         }
         .multilineTextAlignment(.center)
         .padding(EdgeInsets(top: 70, leading: 40, bottom: 24, trailing: 40))
         .frame(maxWidth: .infinity)
+        .modifier(FillsVisibleHeight(active: summary.screen == .ok))
+    }
+}
+
+/// The quiet screen fills the visible height, so the tip below its text has room to be centered in.
+private struct FillsVisibleHeight: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content.containerRelativeFrame(.vertical, alignment: .top)
+        } else {
+            content
+        }
     }
 }
 

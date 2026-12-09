@@ -986,8 +986,16 @@ private struct AboutPane: View {
                 .foregroundStyle(theme.muted).textSelection(.enabled)
             Button("What's New") { openWindow(id: WindowID.whatsNew) }
                 .buttonStyle(PollyButtonStyle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Did you know?").font(.system(size: 15, weight: .bold))
+                Text("Tips about what Polly can do.").foregroundStyle(theme.muted)
+                DidYouKnowList(divider: theme.rowDivider)
+                    .settingsCard()
+                    .padding(.top, 6)
+            }
+            .padding(.top, 26)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 40)
+        .padding(.top, 18)
     }
 }

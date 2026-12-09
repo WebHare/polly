@@ -9,10 +9,11 @@ run and test it is in [DEVELOPERS.md](../DEVELOPERS.md).
 ```
 project.yml                 XcodeGen spec – source of truth for Polly.xcodeproj
 App/Shared/                 SwiftUI app code shared by all platforms
+  didyouknow.yaml           The "Did you know?" tips (title, Markdown description, optional platforms), bundled
 App/macOS/                  Menu bar UI + sandbox entitlements (macOS only)
 App/iOS/                    iPhone/iPad UI: Problems, Servers and Settings tabs (iOS only)
 Packages/PollyKit/          Platform-independent logic + unit tests
-  Models/                   NagiosServer, ServerURLParser (splits user:pass@ out of pasted URLs)
+  Models/                   NagiosServer, ServerURLParser (splits user:pass@ out of pasted URLs), DidYouKnow (tips, rotation)
   Storage/                  polly.yaml reader/writer (Yams), ServerStore, keychain CredentialStore, iCloud SourceSync, WireLog
   Nagios/                   NagiosClient: statusjson.cgi (status), extinfo.cgi (links), cmd.cgi (commands)
   URLCheck/                 URLMonitor: checks a URL's DNS, HTTP answer and certificate from the device

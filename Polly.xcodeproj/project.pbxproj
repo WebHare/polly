@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		009A692083ED214116788927 /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4D1F79D872FF93F82D4C8E /* Notifier.swift */; };
 		03AA38C54BED6D3098AD8167 /* PhoneDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B90C0EAC47CF7AA6F82576 /* PhoneDesign.swift */; platformFilters = (ios, ); };
+		05BCEFECAF8A04F87391D2F5 /* DidYouKnowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C698A445D6105168755631A9 /* DidYouKnowView.swift */; };
 		07544597FBA8919B3B28279D /* PhoneProblemDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1788649AD8663118B787D349 /* PhoneProblemDetail.swift */; platformFilters = (ios, ); };
 		175018B607ADEF1E5864CF7D /* PollyDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9EC63E3847380F178FB586 /* PollyDesign.swift */; };
 		182B1B26C7FF9C520CC07A6A /* PollyKit in Frameworks */ = {isa = PBXBuildFile; productRef = D6BBC4E333290FCE32CC89E3 /* PollyKit */; };
@@ -25,6 +26,7 @@
 		755E3931157970B7ECB4A58F /* PhoneRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8AB70010188E67953BAD61 /* PhoneRootView.swift */; platformFilters = (ios, ); };
 		7A5B5BBF2361CDB91D8C644C /* SeverityStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAB995832DBAC6866F111D6A /* SeverityStyle.swift */; };
 		7CB444DDC61700762B1CB3A3 /* CHANGELOG.md in Resources */ = {isa = PBXBuildFile; fileRef = 1557307A982CF826FC5F3E02 /* CHANGELOG.md */; };
+		7FAD46E674CDBAD613D5EDDE /* didyouknow.yaml in Resources */ = {isa = PBXBuildFile; fileRef = 351C63B987E80F35534033E6 /* didyouknow.yaml */; };
 		829E409BF4448BA863387845 /* CommandFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9D2DE609BD15437DBD40E43 /* CommandFormView.swift */; };
 		C179B8117D58EF760F919BDE /* MenuBarContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D91E0CA2C4C2450C1FF6691 /* MenuBarContentView.swift */; platformFilters = (macos, ); };
 		C3AE79B7153D0E460269CCAF /* SourceStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDC8A7198BD02E869DC6867C /* SourceStatusView.swift */; platformFilters = (macos, ); };
@@ -45,6 +47,7 @@
 		206F8CFFD8766B27EB430DBF /* ServersScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServersScreen.swift; sourceTree = "<group>"; };
 		276A57CF036E82890AFB589D /* PollyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PollyKit; path = Packages/PollyKit; sourceTree = SOURCE_ROOT; };
 		3360E0BCFA7399DBD52A4611 /* Polly.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Polly.entitlements; sourceTree = "<group>"; };
+		351C63B987E80F35534033E6 /* didyouknow.yaml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = didyouknow.yaml; sourceTree = "<group>"; };
 		3AD565C2FC2243CDC9A7391E /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		4D179A8AB00DD1663451D08C /* Polly.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Polly.entitlements; sourceTree = "<group>"; };
 		4F9EC63E3847380F178FB586 /* PollyDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PollyDesign.swift; sourceTree = "<group>"; };
@@ -60,6 +63,7 @@
 		A3994B22C3BB7A22D05A67B6 /* ServerFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerFormView.swift; sourceTree = "<group>"; };
 		AE8AB70010188E67953BAD61 /* PhoneRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRootView.swift; sourceTree = "<group>"; };
 		C1DD2554AD6DABA9731F551F /* OverviewControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewControls.swift; sourceTree = "<group>"; };
+		C698A445D6105168755631A9 /* DidYouKnowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DidYouKnowView.swift; sourceTree = "<group>"; };
 		D20C4E8D81E51B30896155BF /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		DD4D1F79D872FF93F82D4C8E /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
 		E1933F355D9E35BBD4CB0C48 /* SourceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDetailView.swift; sourceTree = "<group>"; };
@@ -112,6 +116,8 @@
 			children = (
 				99236F4F65BD9D0C4256A359 /* Assets.xcassets */,
 				E9D2DE609BD15437DBD40E43 /* CommandFormView.swift */,
+				351C63B987E80F35534033E6 /* didyouknow.yaml */,
+				C698A445D6105168755631A9 /* DidYouKnowView.swift */,
 				7E50A3F6EDB91E68D55B066F /* IgnoredHostsView.swift */,
 				DD4D1F79D872FF93F82D4C8E /* Notifier.swift */,
 				C1DD2554AD6DABA9731F551F /* OverviewControls.swift */,
@@ -241,6 +247,7 @@
 			files = (
 				42E8F5A22FF018B416544CDA /* Assets.xcassets in Resources */,
 				7CB444DDC61700762B1CB3A3 /* CHANGELOG.md in Resources */,
+				7FAD46E674CDBAD613D5EDDE /* didyouknow.yaml in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -252,6 +259,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				829E409BF4448BA863387845 /* CommandFormView.swift in Sources */,
+				05BCEFECAF8A04F87391D2F5 /* DidYouKnowView.swift in Sources */,
 				3795C88B3DFC5ED95812685E /* DockIcon.swift in Sources */,
 				4B7E89821BF9A9A62A164ED2 /* IgnoredHostsView.swift in Sources */,
 				FB7FFB42C441510EADB15E98 /* MCPPane.swift in Sources */,

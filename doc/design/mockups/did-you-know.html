@@ -25,7 +25,7 @@
 
   /* macOS panel */
   .panel { width:360px; background:var(--panel); color:var(--text); border-radius:12px; box-shadow:0 12px 40px #0004, 0 0 0 .5px #0003; position:relative; }
-  .hero { text-align:center; padding:22px 28px 18px; }
+  .hero { text-align:center; padding:22px 28px 22px; }
   .mascot { border-radius:22%; background:linear-gradient(#22365F,#14213D); display:inline-block; overflow:hidden; box-shadow:0 1px 1px rgba(20,33,61,.18); }
   .mascot img { display:block; width:100%; height:100%; }
   .headline { font-size:15px; font-weight:700; margin-top:14px; }
@@ -39,7 +39,12 @@
   .footer span { background:var(--button); border-radius:6px; padding:3px 10px; font-weight:500; }
 
   /* Did you know */
-  .dyk { margin:12px auto 0; display:flex; flex-direction:column; align-items:center; gap:1px; font-size:12px; color:var(--faint);
+  .dyk-area { display:flex; align-items:center; justify-content:center; padding-top:24px; }
+  .panel .dyk-area { padding:22px 0 4px; }
+  .phone { display:flex; flex-direction:column; }
+  .phone .empty { flex:1; display:flex; flex-direction:column; align-items:center; }
+  .phone .dyk-area { flex:1; width:100%; padding-top:0; }
+  .dyk { margin:0 auto; display:flex; flex-direction:column; align-items:center; gap:1px; font-size:12px; color:var(--faint);
          max-width:100%; cursor:pointer; border-radius:6px; padding:3px 8px; position:relative; }
   .dyk:hover { background:var(--sel); }
   .dyk .lead { font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); white-space:nowrap; }
@@ -48,7 +53,7 @@
   .dyk .reel { transition:transform .45s cubic-bezier(.3,.7,.2,1); }
   .dyk .reel.jump { transition:none; }
   .dyk .item { height:1.45em; line-height:1.45em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--link); }
-  .phone .dyk { font-size:14px; margin-top:22px; }
+  .phone .dyk { font-size:14px; }
 
   .pop { position:absolute; z-index:5; width:300px; background:var(--pop); color:var(--text); border-radius:10px; padding:14px 16px 12px;
          box-shadow:0 10px 30px #0005, 0 0 0 1px var(--popborder); text-align:left; font-size:12.5px; line-height:1.5; display:none; cursor:default; }
@@ -61,7 +66,9 @@
   .pop a { color:var(--link); text-decoration:none; } .pop a:hover { text-decoration:underline; }
   .pop code { font:11.5px ui-monospace, Menlo, monospace; background:var(--button); padding:0 3px; border-radius:3px; }
   .pop .row { display:flex; justify-content:space-between; align-items:center; margin-top:12px; }
-  .pop .row span { color:var(--faint); font-size:11.5px; }
+  .pop .row .nav { display:flex; align-items:center; gap:6px; color:var(--faint); font-size:11.5px; }
+  .pop .row .nav button { background:var(--button); color:var(--text); font-weight:500; padding:2px 8px; }
+  .pop .row .nav span { min-width:66px; text-align:center; font-variant-numeric:tabular-nums; }
   .pop button { font:inherit; font-weight:600; border:0; border-radius:6px; padding:3px 12px; background:var(--accent); color:#fff; cursor:pointer; }
 
   /* iPhone */
@@ -70,13 +77,45 @@
   .phone .status { height:50px; }
   .phone .tb { display:flex; justify-content:space-between; padding:0 20px; font-size:17px; color:var(--link); }
   .phone .title { font-size:34px; font-weight:800; padding:4px 20px; }
-  .phone .empty { text-align:center; padding:70px 40px 24px; }
+  .phone .empty { text-align:center; padding:70px 40px 91px; }
   .phone .h1 { font-size:26px; font-weight:700; margin-top:24px; }
   .phone .h2 { font-size:20px; color:var(--muted); }
   .phone .sub { font-size:14px; color:var(--faint); line-height:1.6; margin-top:8px; }
   .phone .tabs { position:absolute; bottom:0; left:0; right:0; height:82px; border-top:1px solid var(--divider); display:flex; justify-content:space-around; padding-top:8px; font-size:10px; color:var(--faint); background:var(--panel); }
   .phone .tabs .on { color:var(--accent); font-weight:600; }
   .phone .pop { width:310px; font-size:14px; } .phone .pop h3 { font-size:16px; }
+  .phone .pop:before { top:auto; bottom:-6px; box-shadow:1px 1px 0 var(--popborder); }
+
+  /* Settings window: About Polly */
+  .t { --window:#ffffff; --sidebar:#EFEDE8; --sidesel:rgba(20,33,61,.09); --card:#FAF9F6; --cardborder:#E4DFD3; --rowdiv:#E4DFD3; }
+  body.dark .t { --window:#161E30; --sidebar:#111827; --sidesel:rgba(61,139,255,.25); --card:#1B2336; --cardborder:transparent; --rowdiv:rgba(255,255,255,.07); }
+  .win2 { width:800px; height:640px; display:flex; background:var(--window); color:var(--text); border-radius:12px; overflow:hidden; box-shadow:0 12px 40px #0004, 0 0 0 .5px #0003; }
+  .side { width:200px; background:var(--sidebar); padding:44px 10px 10px; flex:none; }
+  .side div { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:6px; margin-bottom:2px; }
+  .side i { width:18px; height:18px; border-radius:5px; display:inline-block; }
+  .side .on { background:var(--sidesel); font-weight:600; }
+  .pane { flex:1; overflow:auto; padding:22px 26px 24px; }
+  .about-head { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:18px; }
+  .about-head .name { font-size:20px; font-weight:700; } .about-head .ver { color:var(--muted); }
+  .softbtn { background:var(--button); border-radius:7px; padding:5px 12px; font-weight:500; }
+  .dyk-title { font-size:15px; font-weight:700; margin:30px 0 4px; } .dyk-sub { color:var(--muted); margin-bottom:10px; }
+  .card { background:var(--card); border:1px solid var(--cardborder); border-radius:10px; }
+  .tiprow { padding:11px 16px; border-top:1px solid var(--rowdiv); line-height:1.45; }
+  .tiprow:first-child { border-top:0; }
+  .tiprow b.t1 { display:block; font-weight:600; margin-bottom:2px; }
+  .tiprow p { margin:0; color:var(--muted); } .tiprow p b { color:var(--text); }
+  .tiprow a { color:var(--link); text-decoration:none; }
+  .tiprow code { font:11.5px ui-monospace, Menlo, monospace; background:var(--button); padding:0 3px; border-radius:3px; }
+
+  /* iPhone settings list */
+  .ios-nav { display:flex; align-items:center; padding:0 16px; font-size:17px; color:var(--link); height:44px; }
+  .ios-nav b { flex:1; text-align:center; color:var(--text); margin-right:60px; }
+  .ios-group { margin:8px 16px; background:var(--surface); border-radius:12px; overflow:hidden; }
+  .ios-head { margin:22px 32px 6px; font-size:13px; color:var(--faint); text-transform:uppercase; }
+  .ios-row { padding:11px 16px; border-top:1px solid var(--divider); font-size:17px; display:flex; justify-content:space-between; }
+  .ios-row:first-child { border-top:0; } .ios-row span { color:var(--faint); }
+  .phone .list { flex:1; overflow:auto; padding-bottom:91px; }
+  .phone .tiprow { font-size:15px; padding:12px 16px; } .phone .tiprow code { font-size:13px; }
 </style>
 </head>
 <body>
@@ -88,8 +127,8 @@
 </div>
 <div class="note">
   Shown only on the “Polly is quiet” screen. The tips are shuffled at every start and begin at a random tip;
-  every 5 seconds the next one scrolls up into view, looping around. Click a tip for its explanation; while that
-  popup is open the scroller waits, and the 5 seconds start again when it closes.
+  every 5 seconds the next one scrolls up into view, looping around. Click a tip for its explanation; ← and → (or the arrow keys)
+  step through the tips. While that popup is open the scroller waits, and the 5 seconds start again when it closes.
 </div>
 <div class="stage">
   <div>
@@ -99,7 +138,7 @@
         <div class="mascot" style="width:96px;height:96px"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNDggMjQ4IiB3aWR0aD0iMjQ4IiBoZWlnaHQ9IjI0OCI+CjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI0IDE4KSI+CjxwYXRoIGQ9Ik05MCAxNDYgTDcyIDE5MiBROTAgMTkwIDEwMiAxNTggWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTAyIDE1MCBMOTYgMTk2IFExMTIgMTg2IDExMiAxNTYgWiIgZmlsbD0iIzMzNzhGMCI+PC9wYXRoPgo8ZWxsaXBzZSBjeD0iMTA0IiBjeT0iMTIwIiByeD0iMzMiIHJ5PSI0NCIgZmlsbD0iIzNEOEJGRiI+PC9lbGxpcHNlPgo8ZWxsaXBzZSBjeD0iMTE3IiBjeT0iMTI0IiByeD0iMjAiIHJ5PSIzNSIgZmlsbD0iI0ZGRDE2NiI+PC9lbGxpcHNlPgo8cGF0aCBkPSJNNzUgMTAyIFE2OCAxNDIgOTggMTYyIFExMDQgMTI4IDk1IDEwNCBRODYgOTUgNzUgMTAyIFoiIGZpbGw9IiMyNTYzQzkiPjwvcGF0aD4KPHJlY3QgeD0iNDAiIHk9IjE1OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSI5IiByeD0iNC41IiBmaWxsPSIjQzk4QjVBIj48L3JlY3Q+CjxyZWN0IHg9IjEwNCIgeT0iMTUyIiB3aWR0aD0iOCIgaGVpZ2h0PSIxNCIgcng9IjQiIGZpbGw9IiNGRjlGMUMiPjwvcmVjdD4KPHJlY3QgeD0iMTE3IiB5PSIxNTIiIHdpZHRoPSI4IiBoZWlnaHQ9IjE0IiByeD0iNCIgZmlsbD0iI0ZGOUYxQyI+PC9yZWN0Pgo8cGF0aCBkPSJNMTA2IDUyIFE5OCAzNiAxMDQgMjQgUTExNCAzNiAxMTMgNTIgWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTE0IDUwIFExMTYgMzIgMTI1IDI1IFExMjkgNDAgMTIxIDUyIFoiIGZpbGw9IiMzRDhCRkYiPjwvcGF0aD4KPGNpcmNsZSBjeD0iMTE4IiBjeT0iNzYiIHI9IjMwIiBmaWxsPSIjM0Q4QkZGIj48L2NpcmNsZT4KPHBhdGggZD0iTTE0MSA2MCBRMTYwIDU4IDE2NSA3NyBRMTY2IDkyIDE1NyA5NyBRMTU2IDgyIDE0MyA4MiBaIiBmaWxsPSIjRkY5RjFDIj48L3BhdGg+CjxwYXRoIGQ9Ik0xNDIgODQgUTE1NCA4MiAxNTYgOTUgUTE0NyA5OSAxNDEgOTIgWiIgZmlsbD0iI0UwNzgwMCI+PC9wYXRoPgo8Y2lyY2xlIGN4PSIxMjgiIGN5PSI3MiIgcj0iMTIiIGZpbGw9IiNFRUY0RkYiPjwvY2lyY2xlPgo8Y2lyY2xlIGN4PSIxMzEiIGN5PSI3MiIgcj0iNiIgZmlsbD0iIzE0MjEzRCI+PC9jaXJjbGU+CjxjaXJjbGUgY3g9IjEzMy4yIiBjeT0iNjkuNiIgcj0iMiIgZmlsbD0iI0ZGRkZGRiI+PC9jaXJjbGU+CjwvZz4KPC9zdmc+Cg==" alt=""></div>
         <div class="headline">Polly is quiet. Go back to sleep.</div>
         <div class="detail">170 hosts and 714 services are fine. Polly checks again in 46 s.</div>
-        <div class="dyk" data-scroller></div>
+        <div class="dyk-area"><div class="dyk" data-scroller></div></div>
       </div>
       <div style="border-top:1px solid var(--divider)"></div>
       <div class="section">Sources</div>
@@ -119,9 +158,61 @@
         <div class="h1">Polly is quiet.</div>
         <div class="h2">Go back to sleep.</div>
         <div class="sub">171 hosts and 717 services are fine.<br>Polly checks again in 46 s.</div>
-        <div class="dyk" data-scroller></div>
+        <div class="dyk-area"><div class="dyk" data-scroller></div></div>
       </div>
       <div class="tabs"><span class="on">● Problems</span><span>● Sources</span><span>● Settings</span></div>
+    </div>
+  </div>
+</div>
+<div class="note" style="margin-top:8px"><b>About Polly.</b> The full list, in the order of didyouknow.yaml (not
+  shuffled), with each explanation written out. On the Mac it sits under What's New in the About Polly pane; on
+  iPhone and iPad, <b>Did You Know?</b> under What's New in the About Polly section of Settings opens it. Each
+  platform lists only its own tips.</div>
+<div class="stage">
+  <div>
+    <div class="label">macOS · Settings → About Polly</div>
+    <div class="win2 t">
+      <div class="side">
+        <div><i style="background:#2B6FE6"></i>Sources</div><div><i style="background:#58728C"></i>Ignored Hosts</div>
+        <div><i style="background:#FF9F1C"></i>Alerts</div><div><i style="background:#D9577A"></i>MCP</div>
+        <div><i style="background:#1E9E63"></i>Team</div><div><i style="background:#7C6CF0"></i>Account</div>
+        <div class="on"><i style="background:#7D869B"></i>About Polly</div>
+      </div>
+      <div class="pane">
+        <div class="about-head">
+          <div class="mascot" style="width:96px;height:96px"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNDggMjQ4IiB3aWR0aD0iMjQ4IiBoZWlnaHQ9IjI0OCI+CjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI0IDE4KSI+CjxwYXRoIGQ9Ik05MCAxNDYgTDcyIDE5MiBROTAgMTkwIDEwMiAxNTggWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTAyIDE1MCBMOTYgMTk2IFExMTIgMTg2IDExMiAxNTYgWiIgZmlsbD0iIzMzNzhGMCI+PC9wYXRoPgo8ZWxsaXBzZSBjeD0iMTA0IiBjeT0iMTIwIiByeD0iMzMiIHJ5PSI0NCIgZmlsbD0iIzNEOEJGRiI+PC9lbGxpcHNlPgo8ZWxsaXBzZSBjeD0iMTE3IiBjeT0iMTI0IiByeD0iMjAiIHJ5PSIzNSIgZmlsbD0iI0ZGRDE2NiI+PC9lbGxpcHNlPgo8cGF0aCBkPSJNNzUgMTAyIFE2OCAxNDIgOTggMTYyIFExMDQgMTI4IDk1IDEwNCBRODYgOTUgNzUgMTAyIFoiIGZpbGw9IiMyNTYzQzkiPjwvcGF0aD4KPHJlY3QgeD0iNDAiIHk9IjE1OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSI5IiByeD0iNC41IiBmaWxsPSIjQzk4QjVBIj48L3JlY3Q+CjxyZWN0IHg9IjEwNCIgeT0iMTUyIiB3aWR0aD0iOCIgaGVpZ2h0PSIxNCIgcng9IjQiIGZpbGw9IiNGRjlGMUMiPjwvcmVjdD4KPHJlY3QgeD0iMTE3IiB5PSIxNTIiIHdpZHRoPSI4IiBoZWlnaHQ9IjE0IiByeD0iNCIgZmlsbD0iI0ZGOUYxQyI+PC9yZWN0Pgo8cGF0aCBkPSJNMTA2IDUyIFE5OCAzNiAxMDQgMjQgUTExNCAzNiAxMTMgNTIgWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTE0IDUwIFExMTYgMzIgMTI1IDI1IFExMjkgNDAgMTIxIDUyIFoiIGZpbGw9IiMzRDhCRkYiPjwvcGF0aD4KPGNpcmNsZSBjeD0iMTE4IiBjeT0iNzYiIHI9IjMwIiBmaWxsPSIjM0Q4QkZGIj48L2NpcmNsZT4KPHBhdGggZD0iTTE0MSA2MCBRMTYwIDU4IDE2NSA3NyBRMTY2IDkyIDE1NyA5NyBRMTU2IDgyIDE0MyA4MiBaIiBmaWxsPSIjRkY5RjFDIj48L3BhdGg+CjxwYXRoIGQ9Ik0xNDIgODQgUTE1NCA4MiAxNTYgOTUgUTE0NyA5OSAxNDEgOTIgWiIgZmlsbD0iI0UwNzgwMCI+PC9wYXRoPgo8Y2lyY2xlIGN4PSIxMjgiIGN5PSI3MiIgcj0iMTIiIGZpbGw9IiNFRUY0RkYiPjwvY2lyY2xlPgo8Y2lyY2xlIGN4PSIxMzEiIGN5PSI3MiIgcj0iNiIgZmlsbD0iIzE0MjEzRCI+PC9jaXJjbGU+CjxjaXJjbGUgY3g9IjEzMy4yIiBjeT0iNjkuNiIgcj0iMiIgZmlsbD0iI0ZGRkZGRiI+PC9jaXJjbGU+CjwvZz4KPC9zdmc+Cg==" alt=""></div>
+          <div class="name">Polly</div><div class="ver">Version 0.3.1 (42)</div>
+          <span class="softbtn">What's New</span>
+        </div>
+        <div class="dyk-title">Did you know?</div>
+        <div class="dyk-sub">Tips about what Polly can do.</div>
+        <div class="card" data-tiplist="macos"></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="label">iPhone · Settings → Did You Know?</div>
+    <div class="phone t">
+      <div class="status"></div>
+      <div class="ios-nav"><span>‹ Settings</span><b>Did You Know?</b></div>
+      <div class="list"><div class="ios-group" data-tiplist="ios"></div></div>
+      <div class="tabs"><span>● Problems</span><span>● Sources</span><span class="on">● Settings</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="label">iPhone · Settings (where it starts)</div>
+    <div class="phone t">
+      <div class="status"></div>
+      <div class="title">Settings</div>
+      <div class="list">
+        <div class="ios-head">About Polly</div>
+        <div class="ios-group">
+          <div class="ios-row">Version 0.3.1 (42)</div>
+          <div class="ios-row">What's New <span>›</span></div>
+          <div class="ios-row" style="background:var(--sel)">Did You Know? <span>›</span></div>
+        </div>
+      </div>
+      <div class="tabs"><span>● Problems</span><span>● Sources</span><span class="on">● Settings</span></div>
     </div>
   </div>
 </div>
@@ -248,22 +339,30 @@ function makeScroller(el, tips, index) {
   const show = () => {
     const t = tips[index];
     pop.innerHTML = `<div class="k">Did you know?</div><h3>${md(t.title)}</h3><p>${md(t.description)}</p>
-      <div class="row"><span>Tip ${index + 1} of ${tips.length}</span><button>OK</button></div>`;
-    pop.style.left = `calc(50% - ${pop.offsetWidth / 2 || 150}px)`; pop.style.top = 'calc(100% + 8px)';
+      <div class="row"><div class="nav"><button data-step="-1" title="Previous tip">←</button><span>Tip ${index + 1} of ${tips.length}</span><button data-step="1" title="Next tip">→</button></div><button data-ok>OK</button></div>`;
+    pop.style.left = `calc(50% - ${pop.offsetWidth / 2 || 150}px)`;
+    if (el.closest('.phone')) { pop.style.top = 'auto'; pop.style.bottom = 'calc(100% + 8px)'; } else pop.style.top = 'calc(100% + 8px)';
     pop.classList.add('open'); open = true; clearInterval(timer); status();
     pop.style.left = `calc(50% - ${pop.offsetWidth / 2}px)`;
   };
+  // Stepping through the tips in the popup also moves the scroller, so closing it shows the tip just read.
+  const step = d => { index = (index + d + tips.length) % tips.length; render(); show(); };
   const hide = () => { if (!open) return; pop.classList.remove('open'); open = false; schedule(); status(); };
-  el.addEventListener('click', e => { if (pop.contains(e.target)) { if (e.target.tagName === 'BUTTON') hide(); return; } open ? hide() : show(); });
+  el.addEventListener('click', e => { if (pop.contains(e.target)) { const b = e.target.closest('button'); if (b && b.dataset.step) step(+b.dataset.step); else if (b) hide(); return; } open ? hide() : show(); });
   const outside = e => { if (!el.contains(e.target)) hide(); };
   document.addEventListener('mousedown', outside);
-  const esc = e => { if (e.key === 'Escape') hide(); };
+  const esc = e => { if (!open) return; if (e.key === 'Escape') hide(); if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); };
   document.addEventListener('keydown', esc);
   render(); schedule();
   return { stop() { clearInterval(timer); document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', esc); }, get open() { return open; } };
 }
 function status() { document.getElementById('state').textContent = scrollers.some(s => s.open) ? 'Popup open: scroller waits' : ''; }
 
+document.querySelectorAll('[data-tiplist]').forEach(el => {
+  const platform = el.dataset.tiplist;
+  el.innerHTML = ALL_TIPS.filter(t => !t.platforms || t.platforms.includes(platform))
+    .map(t => `<div class="tiprow"><b class="t1">${md(t.title)}</b><p>${md(t.description)}</p></div>`).join('');
+});
 document.getElementById('theme').onclick = () => document.body.classList.toggle('dark');
 document.getElementById('reshuffle').onclick = start;
 start();

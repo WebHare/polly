@@ -215,6 +215,17 @@ struct PhoneSettingsScreen: View {
                 }
                 NavigationLink("What's New") { WhatsNewView() }
                     .listRowBackground(theme.surface)
+                NavigationLink("Did You Know?") {
+                    ScrollView {
+                        DidYouKnowList(divider: theme.surfaceDivider)
+                            .background(theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .padding(16)
+                    }
+                    .background(theme.screen)
+                    .navigationTitle("Did You Know?")
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+                .listRowBackground(theme.surface)
             }
         }
         .listStyle(.insetGrouped)
