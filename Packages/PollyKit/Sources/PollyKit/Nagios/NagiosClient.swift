@@ -52,7 +52,7 @@ public struct NagiosClient: MonitorBackend {
         authHeader = server.authHeader
     }
 
-    public var capabilities: BackendCapabilities { [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails] }
+    public var capabilities: BackendCapabilities { BackendKind.nagios.capabilities }
 
     /// Connectivity check: runs the cheap `programstatus` query and verifies the answer.
     public func testConnection() async throws {
@@ -136,6 +136,39 @@ public struct NagiosClient: MonitorBackend {
                           services: services.data?.checks(of: name) ?? [], fetchedAt: Date())
     }
 
+    /// Every host (`hostlist`) and every service (`servicelist`), whatever their state, with details.
+    public func fetchAllHosts() async throws -> [HostDetail] {
+        enum Part: Sendable { case hosts(HostListPayload), services(ServiceListPayload) }
+        var hosts: HostListPayload?, services: ServiceListPayload?
+        try await withThrowingTaskGroup(of: Part.self) { group in
+            group.addTask {
+                let envelope: StatusJSONEnvelope<HostListPayload> = try await get(query: "hostlist",
+                                                                                  extra: [URLQueryItem(name: "details", value: "true")])
+                return .hosts(try envelope.data.orThrow())
+            }
+            group.addTask {
+                let envelope: StatusJSONEnvelope<ServiceListPayload> = try await get(query: "servicelist",
+                                                                                     extra: [URLQueryItem(name: "details", value: "true")])
+                return .services(try envelope.data.orThrow())
+            }
+            // As in fetchStatus: let every request finish before throwing.
+            var firstError: (any Error)?
+            while let result = await group.nextResult() {
+                switch result {
+                case .success(.hosts(let value)): hosts = value
+                case .success(.services(let value)): services = value
+                case .failure(let error): firstError = firstError ?? error
+                }
+            }
+            if let firstError { throw firstError }
+        }
+        let fetchedAt = Date()
+        return (hosts?.hostlist ?? [:]).map { name, entry in
+            HostDetail(name: name, host: entry.check(named: ""), services: services?.checks(of: name) ?? [], fetchedAt: fetchedAt)
+        }
+        .sorted { $0.name < $1.name }
+    }
+
     // MARK: - Links and commands
 
     public func checkURL(for problem: ServiceProblem) throws -> URL {
@@ -187,6 +220,17 @@ public struct NagiosClient: MonitorBackend {
             throw BackendError("Nagios did not return the expected command form. Check your command permissions in the browser.")
         }
         try await commit(try NagiosCommandForm.body(command, form: inputs, author: username), formRequest: request)
+    }
+
+    /// A forced check of the service, or of the host for a host problem: fetches the form, then posts it once with the
+    /// same session, so the CSRF cookie travels along.
+    public func recheck(_ problem: ServiceProblem) async throws {
+        let command = NagiosCommand.recheck(problem)
+        guard let form = try await form(command, for: problem) else {
+            throw BackendError("Nagios did not return the expected command form. Check your command permissions in the browser.")
+        }
+        try await commit(try NagiosCommandForm.recheckBody(command, problem: problem, form: form.inputs, author: username),
+                         formRequest: form.request)
     }
 
     /// Posts a filled-in form once, to the URL it came from without its query, and checks Nagios' confirmation.
@@ -292,6 +336,14 @@ public struct NagiosClient: MonitorBackend {
         // A successful result without a payload must never be read as "no problems".
         guard envelope.data != nil else { throw NagiosClientError.notStatusJSON }
         return envelope
+    }
+}
+
+private extension Optional {
+    /// `decode` already refuses an envelope without data; this keeps the compiler convinced.
+    func orThrow() throws -> Wrapped {
+        guard let self else { throw NagiosClientError.notStatusJSON }
+        return self
     }
 }
 

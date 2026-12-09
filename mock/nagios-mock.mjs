@@ -8,7 +8,7 @@
 // with made-up hosts/services that slowly rotate through OK/WARNING/CRITICAL/UNKNOWN and host DOWN/UNREACHABLE.
 // Also serves /nagios/cgi-bin/extinfo.cgi (host and service pages with action/notes links) and /nagios/cgi-bin/cmd.cgi with
 // the commands Polly uses: acknowledge a service problem (cmd_typ 34) or a host problem (33), schedule downtime for a host (55), a service
-// (56) or all services of a host (86), and turn notifications off (11) or on (12) program-wide. Commands follow Nagios Core 4.5 (cgi/cmd.c, base/commands.c,
+// (56) or all services of a host (86), force a check of a service (7) or a host (96), and turn notifications off (11) or on (12) program-wide. Commands follow Nagios Core 4.5 (cgi/cmd.c, base/commands.c,
 // common/downtime.c); see doc/nagios-protocol.md:
 // - normal acknowledgements end on any state change (for a host: any change but DOWN <-> UNREACHABLE), sticky ones on recovery; acknowledging an OK service does nothing
 // - downtimes are counted in scheduled_downtime_depth while in effect; fixed and flexible downtimes work, triggered
@@ -239,7 +239,7 @@ function hostDetails(name, h) {
     name,
     status: h.status,
     last_state_change: h.lastChange,
-    last_check: Date.now() - Math.floor(Math.random() * 60_000),
+    last_check: h.checkedAt ?? Date.now() - Math.floor(Math.random() * 60_000),
     plugin_output: h.status === HOST.up ? "PING OK" : "PING CRITICAL - Packet loss = 100%",
     long_plugin_output: "",
     problem_has_been_acknowledged: h.ack != null,
@@ -310,7 +310,7 @@ function handleQuery(params) {
               description: s.name,
               status: s.status,
               last_state_change: s.lastChange,
-              last_check: Date.now() - Math.floor(Math.random() * 60_000),
+              last_check: s.checkedAt ?? Date.now() - Math.floor(Math.random() * 60_000),
               plugin_output: OUTPUT[s.status],
               // Nagios escapes newlines in long output as a literal backslash-n.
               long_plugin_output: `Checked ${s.name} on ${s.host}\\nResponse time 0.042s`,
@@ -552,7 +552,8 @@ ${links.join("\n")}
 // cmd.cgi, modelled on Nagios Core 4.5 cgi/cmd.c; the effects follow base/commands.c and common/downtime.c.
 
 // include/common.h
-const CMD = { disableNotifications: 11, enableNotifications: 12, ackHost: 33, ackService: 34, hostDowntime: 55, serviceDowntime: 56, hostServicesDowntime: 86 };
+const CMD = { serviceCheck: 7, disableNotifications: 11, enableNotifications: 12, ackHost: 33, ackService: 34, hostDowntime: 55, serviceDowntime: 56, hostServicesDowntime: 86, hostCheck: 96 };
+const CHECKS = [CMD.serviceCheck, CMD.hostCheck];
 const PROGRAM_WIDE = [CMD.disableNotifications, CMD.enableNotifications];
 const CMD_TITLE = {
   [CMD.disableNotifications]: "disable notifications",
@@ -562,6 +563,8 @@ const CMD_TITLE = {
   [CMD.hostDowntime]: "schedule downtime for a particular host",
   [CMD.serviceDowntime]: "schedule downtime for a particular service",
   [CMD.hostServicesDowntime]: "schedule downtime for all services for a particular host",
+  [CMD.serviceCheck]: "schedule a service check",
+  [CMD.hostCheck]: "schedule a host check",
 };
 // The contact alias Nagios uses as author (lock_author_names=1, the default).
 const AUTHOR = "Nagios Admin";
@@ -589,6 +592,14 @@ function commandForm(params, formId) {
     rows.length = 0;
     if (state.notificationComment) rows.push(...commentRows(state.notificationComment === 2));
     else rows.push("<tr><td CLASS='optBoxItem' colspan=2>There are no options for this command.<br>Click the 'Commit' button to submit the command.</td></tr>");
+  } else if (CHECKS.includes(cmd)) {
+    // Host, service, the check time prefilled with now and Force Check. print_comment_field adds author and comment
+    // only when CMT_ in cgi.cfg asks for them, which the mock doesn't.
+    if (cmd === CMD.serviceCheck) rows.push(`<tr><td CLASS='optBoxRequiredItem'>Service:</td><td><b><INPUT TYPE='TEXT' NAME='service' VALUE='${esc(service)}'></b></td></tr>`);
+    rows.push(
+      row("Check Time", `<INPUT TYPE='TEXT' NAME='start_time' VALUE='${nagiosTime(new Date())}'>`),
+      row("Force Check", "<INPUT TYPE='checkbox' NAME='force_check' >", false),
+    );
   } else if (cmd === CMD.ackService || cmd === CMD.ackHost) {
     if (cmd === CMD.ackService) rows.push(`<tr><td CLASS='optBoxRequiredItem'>Service:</td><td><b><INPUT TYPE='TEXT' NAME='service' VALUE='${esc(service)}'>`);
     rows.push(
@@ -677,17 +688,22 @@ function commitCommand(fields, cookies) {
   let error = null;
   // The comment is required for the problem commands, and for the program-wide ones only with CMT_...=2.
   const programWide = PROGRAM_WIDE.includes(cmd);
-  if (comment.trim() === "" && (!programWide || state.notificationComment === 2)) error = "Comment was not entered";
+  // A recheck takes no comment unless CMT_ asks for one.
+  if (comment.trim() === "" && !CHECKS.includes(cmd) && (!programWide || state.notificationComment === 2)) error = "Comment was not entered";
 
   // Authorization: the mock user may command everything that exists, and the program-wide commands when it is
   // in authorized_for_system_commands.
-  const hostCommand = [CMD.ackHost, CMD.hostDowntime, CMD.hostServicesDowntime].includes(cmd);
+  const hostCommand = [CMD.ackHost, CMD.hostDowntime, CMD.hostServicesDowntime, CMD.hostCheck].includes(cmd);
   const authorized = programWide ? state.systemCommands : hosts.has(hostName) && (hostCommand || findService(hostName, serviceName));
   if (!authorized) return errorPage("Sorry, but you are not authorized to commit the specified command.");
 
   const command = { cmd, host: hostName, service: serviceName, author: AUTHOR, comment };
   if (programWide) {
     // No options: the external command only carries the scheduled time.
+  } else if (CHECKS.includes(cmd)) {
+    command.start = parseNagiosTime(fields.get("start_time"));
+    command.forced = fields.has("force_check");
+    if (!error && (Number.isNaN(command.start) || !command.start)) error = "Start time must be non-zero or bad format has been submitted.";
   } else if (cmd === CMD.ackService || cmd === CMD.ackHost) {
     command.sticky = fields.has("sticky_ack");
     command.notify = fields.has("send_notification");
@@ -716,7 +732,15 @@ function applyCommand(c) {
     state.notifications = c.cmd === CMD.enableNotifications;
     return log(`\x1b[36m${state.notifications ? "ENABLE" : "DISABLE"}_NOTIFICATIONS: notifications are ${state.notifications ? "on" : "off"}\x1b[0m`);
   }
-  const what = c.service && c.cmd !== CMD.hostServicesDowntime && c.cmd !== CMD.ackHost ? `${c.host} / ${c.service}` : c.host;
+  const what = c.service && ![CMD.hostServicesDowntime, CMD.ackHost, CMD.hostCheck].includes(c.cmd) ? `${c.host} / ${c.service}` : c.host;
+  if (CHECKS.includes(c.cmd)) {
+    // schedule_service_check / schedule_host_check: the check runs at the scheduled time; the mock runs it at once and
+    // keeps the state, so only the time of the last check changes. Without force_check a check that is already planned
+    // earlier would win; the mock doesn't plan checks, so it runs either way.
+    const target = c.cmd === CMD.serviceCheck ? findService(c.host, c.service) : hosts.get(c.host);
+    target.checkedAt = Date.now();
+    return log(`\x1b[36m${c.forced ? "SCHEDULE_FORCED" : "SCHEDULE"}_${c.cmd === CMD.serviceCheck ? "SVC" : "HOST"}_CHECK ${what}: checked now\x1b[0m`);
+  }
   if (c.cmd === CMD.ackHost) {
     const host = hosts.get(c.host);
     // acknowledge_host_problem: there is nothing to acknowledge on a host that is up.
@@ -770,10 +794,12 @@ function handleControl(url) {
     for (const s of services) {
       setService(s, SERVICE.ok, " (mock/reset)");
       s.ack = null;
+      s.checkedAt = null;
     }
     for (const [name, h] of hosts) {
       setHost(name, HOST.up);
       h.ack = null;
+      h.checkedAt = null;
     }
     downtimes.length = 0;
     state.fault = "none";

@@ -9,42 +9,53 @@ struct ProblemsScreen: View {
 
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.pollyTheme) private var theme
-    /// Only show this severity; nil shows all.
-    @State private var filter: Severity?
+    /// What the list shows; Problems by default.
+    @State private var filter: OverviewFilter = .problems
+    /// The All list's search text.
+    @State private var query = ""
     /// What the add form is open for; nil while it is closed.
     @State private var adding: BackendKind?
 
     var body: some View {
         let summary = monitor.summary
-        ScrollView {
-            if isWaitingForFirstAnswer {
-                ProgressView().padding(.top, 160)
-            } else {
-                switch summary.screen {
-                case .problems: problems(summary)
-                case .ok, .empty, .unreachable, .waiting: emptyState(summary)
+        let showsBar = !isWaitingForFirstAnswer && filter.showsFilterBar(on: summary.screen)
+        let listing = showsBar && (filter == .all || summary.screen == .problems)
+        // No title or toolbar: the filter chips are the first line, the tab bar says where you are.
+        VStack(spacing: 0) {
+            if showsBar {
+                OverviewFilterBar(summary: summary, filter: $filter)
+                    .padding(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+            }
+            ScrollView {
+                if isWaitingForFirstAnswer {
+                    ProgressView().padding(.top, 160)
+                } else if showsBar && filter == .all {
+                    allChecks
+                } else {
+                    switch summary.screen {
+                    case .problems: problems(summary)
+                    case .ok, .empty, .unreachable, .waiting: emptyState(summary)
+                    }
                 }
             }
+            .refreshable { await monitor.refreshAll() }
+        }
+        // Polly's mood, faintly in the corner and not scrolling; the screens without a list show Polly in full.
+        .overlay(alignment: .bottomTrailing) {
+            if listing { PollyWatermark(mood: summary.mood, size: 220, overContent: true) }
         }
         .background(theme.screen)
-        .navigationTitle("Problems")
-        .toolbar {
-            if !monitor.servers.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(monitor.servers.count == 1 ? "1 source" : "\(monitor.servers.count) sources", action: showServers)
-                        .font(.system(size: 15))
-                        .foregroundStyle(theme.link)
-                }
-            }
-        }
-        .refreshable { await monitor.refreshAll() }
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: ProblemEntry.ID.self) { id in
             PhoneProblemDetail(entryID: id)
         }
-        .sheet(item: $adding) { kind in ServerFormView(model: ServerFormModel(kind: kind)) }
-        .onChange(of: summary.groups.map(\.severity)) { _, severities in
-            if let filter, !severities.contains(filter) { self.filter = nil }
+        .navigationDestination(for: HostRoute.self) { route in
+            PhoneHostScreen(route: route)
         }
+        .sheet(item: $adding) { kind in ServerFormView(model: ServerFormModel(kind: kind)) }
+        .onChange(of: summary.groups.map(\.severity)) { filter = filter.keeping(in: monitor.summary) }
+        // Every check is only fetched while All is chosen.
+        .onChange(of: filter) { Task { await monitor.setShowingAll(filter == .all) } }
     }
 
     /// Every enabled server is still loading for the first time, so there is nothing to say yet.
@@ -62,9 +73,7 @@ struct ProblemsScreen: View {
 
     private func problems(_ summary: MonitorSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            summaryCard(summary)
-            chips(summary)
-            ForEach(summary.groups.filter { filter == nil || $0.severity == filter }) { group in
+            ForEach(summary.groups(for: filter)) { group in
                 Text(group.severity.label)
                     .font(.system(size: 13, weight: .semibold))
                     .tracking(0.52)
@@ -76,11 +85,11 @@ struct ProblemsScreen: View {
                         if index > 0 { theme.surfaceDivider.frame(height: 1) }
                         NavigationLink(value: entry.id) { PhoneProblemRow(problem: entry.problem) }
                             .buttonStyle(.plain)
-                            .modifier(IgnoreHostMenu(entry: entry))
+                            .modifier(ProblemContextMenu(entry: entry))
                     }
                 }
             }
-            if filter == nil, let unreachable = summary.unreachable {
+            if filter == .problems, let unreachable = summary.unreachable {
                 Text("Unreachable")
                     .font(.system(size: 13, weight: .semibold))
                     .tracking(0.52)
@@ -100,58 +109,78 @@ struct ProblemsScreen: View {
         .padding(.bottom, 24)
     }
 
-    private func summaryCard(_ summary: MonitorSummary) -> some View {
-        // The design sets Polly's words ("Polly is squawking") above the count ("1 host down").
-        HStack(spacing: 14) {
-            PollyMascot(mood: summary.mood, size: 64)
-            VStack(alignment: .leading, spacing: 2) {
-                if let kicker = summary.headlineKicker {
-                    Text(kicker).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.moodText(summary.mood))
-                }
-                Text(summary.headlineTitle).font(.system(size: 21, weight: .bold))
-                Text(summary.countsLine).font(.system(size: 13)).foregroundStyle(theme.muted)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 20))
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 0, trailing: 16))
-        .accessibilityElement(children: .combine)
-    }
+    // MARK: All
 
-    private func chips(_ summary: MonitorSummary) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+    private var allChecks: some View {
+        let list = AllChecksList(servers: monitor.servers, states: monitor.states, allHosts: monitor.allHosts, query: query)
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                chip(selected: filter == nil) { filter = nil } label: {
-                    Text("All \(summary.entries.count)").fontWeight(.semibold)
+                Image(systemName: "magnifyingglass").foregroundStyle(theme.faint)
+                TextField("Search hosts and checks", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !query.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(theme.faint)
                 }
-                ForEach(summary.groups) { group in
-                    chip(selected: filter == group.severity) {
-                        filter = filter == group.severity ? nil : group.severity
-                    } label: {
-                        HStack(spacing: 5) {
-                            StatusIcon(severity: group.severity, size: 14)
-                            Text("\(group.entries.count)")
+            }
+            .font(.system(size: 16))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .padding(EdgeInsets(top: 10, leading: 16, bottom: 0, trailing: 16))
+            ForEach(list.sections) { section in
+                sectionHeader(section.server.name, color: theme.faint)
+                if section.isLoading {
+                    HStack(spacing: 8) { ProgressView(); Text("Fetching every check…").foregroundStyle(theme.muted) }
+                        .font(.system(size: 14))
+                        .padding(.horizontal, 32)
+                }
+                if let error = section.error {
+                    Text(error)
+                        .font(.system(size: 14))
+                        .foregroundStyle(theme.severityText(.critical))
+                        .padding(.horizontal, 32)
+                }
+                if !section.hosts.isEmpty {
+                    card {
+                        ForEach(Array(section.hosts.enumerated()), id: \.element.id) { index, host in
+                            if index > 0 { theme.surfaceDivider.frame(height: 1) }
+                            // While searching, the matching checks are listed under their host straight away.
+                            if query.isEmpty {
+                                NavigationLink(value: HostRoute(id: host.id)) { PhoneHostRow(host: host) }
+                                    .buttonStyle(.plain)
+                            } else {
+                                PhoneHostRow(host: host, chevron: false)
+                                ForEach(host.rows) { row in
+                                    NavigationLink(value: row.entry.id) { PhoneCheckRow(row: row) }
+                                        .buttonStyle(.plain)
+                                        .modifier(ProblemContextMenu(entry: row.entry))
+                                }
+                            }
                         }
                     }
-                    .accessibilityLabel("\(group.entries.count) \(group.severity.label)")
                 }
             }
-            .padding(EdgeInsets(top: 14, leading: 16, bottom: 4, trailing: 16))
+            if list.sections.isEmpty {
+                Text(query.isEmpty ? "Nothing to list." : "No host or check matches “\(query)”.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(theme.muted)
+                    .padding(32)
+            }
         }
+        .padding(.bottom, 24)
     }
 
-    private func chip(selected: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
-        Button(action: action) {
-            label()
-                .font(.system(size: 14))
-                .foregroundStyle(selected ? theme.chipActiveText : theme.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? theme.chipActive : theme.surface, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    private func sectionHeader(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 13, weight: .semibold))
+            .tracking(0.52)
+            .textCase(.uppercase)
+            .foregroundStyle(color)
+            .padding(EdgeInsets(top: 16, leading: 32, bottom: 6, trailing: 32))
     }
 
     private func card(@ViewBuilder content: () -> some View) -> some View {

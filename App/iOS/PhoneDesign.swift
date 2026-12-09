@@ -14,8 +14,6 @@ extension PollyTheme {
     var tileGlyph: Color { dark ? Color(hex: 0x7FB1FF) : Color(hex: 0x2563C9) }
     var tabSelected: Color { .pollyBlue }
     var tagBorder: Color { dark ? Color.white.opacity(0.18) : Color.pollyNavy.opacity(0.18) }
-    var chipActive: Color { dark ? Color(hex: 0xEEF2FA) : .pollyNavy }
-    var chipActiveText: Color { dark ? .pollyNavy : .white }
 
     /// The color of Polly's line above the summary, matching its mood.
     func moodText(_ mood: MonitorSummary.Mood) -> Color {

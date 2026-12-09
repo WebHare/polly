@@ -176,7 +176,38 @@ sources that are not paused.
     - The age is the time since the service's last state change, so a warning escalating to critical restarts
       it.
     - URL problems show no age, as Polly keeps no history for them.
-- Polly's headline says what is going on, worst first:
+- A filter bar at the top chooses what is listed; it is the same on macOS and iOS.
+  - **Problems N** (the default): all problems, as above. Always chosen when the panel or app opens.
+  - A chip per severity that has problems (critical, warning, unknown, with its status icon and count) limits the
+    list to that severity; choosing it again goes back to Problems.
+    - When the last problem of the chosen severity goes away, the filter goes back to Problems.
+  - **All N** at the far end lists every check of every source, healthy ones included. N is the number of
+    services (and feed items) the sources count.
+    - Why not the default: it is long; the overview is about what needs attention.
+  - The bar shows on the Problems and All quiet screens, so All is always one click away, also when nothing is
+    wrong (then it shows "Problems 0" and All). The Empty, Waiting and Unreachable screens have no bar.
+- **All** lists, per source, its hosts A–Z, each with its worst state and what its checks add up to ("Host
+  down · 1 critical · 1 warning · 2 OK").
+  - A host's checks are listed worst first, then A–Z, with the first line of their output and their age.
+    - macOS: a host opens and closes in place with a click. iOS: tapping a host opens a screen with its checks.
+  - A search field filters on host and check names: a host whose name matches keeps all its checks, other hosts
+    only the matching checks. While searching, the matching checks are shown under their host straight away.
+  - Clicking a check, healthy or not, opens it in the problem detail.
+  - Ignored hosts are left out, like everywhere else.
+  - Polly only fetches every check while All is chosen: right away, and again with every refresh of a source.
+    Choosing another filter (or closing the macOS panel) stops that and forgets them.
+    - Why: listing every check is the heaviest request to a monitoring system; Polly shouldn't make it every
+      minute for a list nobody looks at.
+    - While a source's checks are coming in, it says "Fetching every check…"; if that fails, its error.
+  - Caveat: only Nagios can list its healthy checks. For URL and feed sources All shows their problems.
+- Polly's mood shows as a faint, fixed drawing of Polly in the bottom right corner behind the list (Problems and
+  All), in place of a header.
+  - Why: the header with Polly and the headline took a lot of room above the list, and the chips already give
+    the counts.
+  - It doesn't scroll with the list and can't be clicked. On iPhone it is drawn faintly over the cards, as the
+    cards would hide it.
+- Polly's headline says what is going on, worst first. It is shown on the screens without a list (Unreachable,
+  Waiting, All quiet, Empty) and is the description of the macOS menu bar icon:
   - "Polly is squawking: N hosts down" / "Polly is squawking: N critical".
   - "Polly is fidgeting: N warnings".
   - "Polly is confused: N unknown".
@@ -228,10 +259,14 @@ sources that are not paused.
     - Why: with several sources one time for all of them says little, and an indicator that only matters when
       something is wrong doesn't belong in the footer. Each source's detail shows its own last refresh.
   - It sizes to its content up to about a quarter of the screen height, then scrolls.
-  - The user can resize it by dragging; that size is remembered, and **Fit** returns to automatic sizing.
+  - The user can resize it by dragging its bottom: the bottom-right corner changes width and height, the rest of
+    the bottom edge only the height. The pointer shows which, also when it comes in from outside the panel. That
+    size is remembered, and **Fit** returns to automatic sizing.
+    - The top and the sides don't resize it: the panel stays attached to the menu bar.
 - Clicking a problem slides the panel to its detail (see [Problem detail](#problem-detail)).
   - "‹ Problems" (or Escape) goes back; "2 of 6" with up/down buttons (or the arrow keys) steps through the
-    problems without going back.
+    problems the filter shows without going back.
+  - A check opened from All says "‹ All" and steps through the checks of the All list (as searched).
   - Why in the panel, not a window: the menu bar panel closes as soon as it loses focus.
 - Clicking a source slides the panel to the source detail; "‹ Back" (or Escape) goes back.
   - It shows the source's name, type, URL, state line, when Polly last refreshed it ("14 s ago", or "Failed
@@ -252,10 +287,9 @@ sources that are not paused.
 ## iPhone and iPad
 
 - The app has three tabs: Problems, Sources and Settings.
-- **Problems** shows the overview.
-  - Filter chips per severity ("All N", "Critical 2", ...) limit the list to one severity.
+- **Problems** shows the overview, with the filter bar as its first line.
+  - It has no title or toolbar: the tab bar already says where you are, and the Sources tab is one tap away.
   - An unreachable source is listed separately below the problems.
-  - A button in the toolbar shows the number of sources and switches to the Sources tab.
   - Tapping a problem opens its detail; pull to refresh refreshes that problem's source.
     - When the source no longer reports the problem, the detail says "Problem resolved".
 - **Sources** lists the sources with their state, switch and bell; add, edit, duplicate, refresh and delete them
@@ -273,12 +307,24 @@ sources that are not paused.
   - A value the server didn't send is shown as "Unknown".
 - Shows the deadline ("in 6d" / "2h overdue", with the date) and the extra facts a feed sends for an item.
 - Shows the actions the source type supports (Nagios: all of them; URL: none; feed: only opening it).
-  - **Acknowledge…** (disabled when already acknowledged) and **Schedule downtime…**.
+  - **Acknowledge…** (disabled when already acknowledged, or for a check that is OK) and **Schedule downtime…**.
+  - **Recheck now** (Nagios): asks the server to run the check now (the host check for a host problem).
+    - Sent once, never retried; while it is being sent the button says "Rechecking…".
+    - When Nagios accepts it, the detail says "Recheck accepted. Polly refreshes in a few seconds." and Polly
+      refreshes the source 5 seconds later.
+      - Why not right away: Nagios runs the check after accepting the command and writes the result a moment
+        later.
+    - The check is forced, so it also runs when active checks are off for it or it is outside its check period.
   - **Open in Nagios**: the check's page in the Nagios web UI; the host's page for a host problem.
   - **Open in browser** (feed): the item's own page, or the feed's page when the item has none.
   - **Related link**: the action or notes link configured for the check.
   - If the password can't be read, the detail says why instead of showing no actions.
 - The password is only read when a problem is opened.
+- The context menu of a problem or check row (right-click on macOS, long press on iOS) has **Recheck now**
+  (Nagios) and **Ignore host**.
+  - A host in the All list has **Recheck host now**.
+  - A row shows a small sign while its recheck is on its way and until the source is refreshed after it.
+  - If the recheck fails, an alert says why.
 
 ## Acknowledge and downtime (Nagios)
 
@@ -638,7 +684,6 @@ sources that are not paused.
 
 Drawn from the design and tagged as such, but without function:
 
-- **Recheck now** in the problem detail.
 - **Notified** in the problem detail (Polly keeps no record of what it notified about).
 - Other monitoring systems in the Type control (Icinga 2, Checkmk, Zabbix).
 - "Verify TLS certificate" in the add-source form.

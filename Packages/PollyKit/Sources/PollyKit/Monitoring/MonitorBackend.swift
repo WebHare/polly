@@ -43,6 +43,15 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     /// Whether the URL entered for this kind points at a monitoring system (and is cut back to its base
     /// URL) rather than being the address to check.
     public var urlIsMonitoringSystem: Bool { self == .nagios }
+
+    /// What a backend of this kind supports, known without creating it (which reads the password).
+    public var capabilities: BackendCapabilities {
+        switch self {
+        case .nagios: [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails, .recheck, .allChecks]
+        case .url: []
+        case .feed: [.links]
+        }
+    }
 }
 
 public struct BackendCapabilities: OptionSet, Sendable {
@@ -59,6 +68,10 @@ public struct BackendCapabilities: OptionSet, Sendable {
     public static let monitorNotifications = BackendCapabilities(rawValue: 1 << 2)
     /// `fetchHost(_:)` works.
     public static let hostDetails = BackendCapabilities(rawValue: 1 << 4)
+    /// `recheck(_:)` works.
+    public static let recheck = BackendCapabilities(rawValue: 1 << 5)
+    /// `fetchAllHosts()` works.
+    public static let allChecks = BackendCapabilities(rawValue: 1 << 6)
 }
 
 public enum CommandKind: String, Sendable {
@@ -187,6 +200,12 @@ public protocol MonitorBackend: Sendable {
     func setNotificationsEnabled(_ enabled: Bool) async throws
     /// One host with all its checks, healthy ones included, asked for right now.
     func fetchHost(_ name: String) async throws -> HostDetail
+    /// Every host with all its checks, healthy ones included, sorted by host name. Heavier than `fetchStatus()`, so
+    /// only asked for while the user looks at the full list.
+    func fetchAllHosts() async throws -> [HostDetail]
+    /// Asks the monitoring system to run the check now: the service, or the host itself for a host problem. Sent
+    /// once, never retried; the result shows in a later `fetchStatus()`.
+    func recheck(_ problem: ServiceProblem) async throws
 }
 
 public extension MonitorBackend {
@@ -210,5 +229,13 @@ public extension MonitorBackend {
 
     func fetchHost(_ name: String) async throws -> HostDetail {
         throw BackendError("Host details are not supported for this source type.")
+    }
+
+    func fetchAllHosts() async throws -> [HostDetail] {
+        throw BackendError("Listing every check is not supported for this source type.")
+    }
+
+    func recheck(_ problem: ServiceProblem) async throws {
+        throw BackendError("Rechecking is not supported for this source type.")
     }
 }

@@ -121,6 +121,14 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
   in the add-server card does. The form adapts its placeholder and explanation to it.
 - **Commands are prepared, then submitted.** `prepareCommand` only reads what the server needs (for
   Nagios: its form); nothing changes on the server until `submit`, and a submit is never retried.
+  `recheck` has nothing for the user to fill in, so it fetches the form and posts it once in one call, like
+  `setNotificationsEnabled`.
+- **`BackendKind.capabilities` says what a type supports without creating a backend** (which reads the
+  password), so a context menu can offer Recheck for every row. A test keeps it equal to each backend's own
+  `capabilities`.
+- **The All filter's checks are fetched on demand.** `MonitorModel.setShowingAll(_:)` turns fetching
+  `fetchAllHosts()` on, after each refresh of a source, and off again; `AllChecksList` turns the answers (or, for
+  a source without `.allChecks`, its problems) into the sections, hosts and rows the views show.
 
 ### Talking to Nagios
 

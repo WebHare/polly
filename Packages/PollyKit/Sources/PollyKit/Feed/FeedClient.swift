@@ -31,7 +31,7 @@ public struct FeedClient: MonitorBackend {
         staleAfter = server.staleAfter ?? NagiosServer.defaultStaleAfter
     }
 
-    public var capabilities: BackendCapabilities { [.links] }
+    public var capabilities: BackendCapabilities { BackendKind.feed.capabilities }
 
     public func testConnection() async throws {
         _ = try await fetchStatus()

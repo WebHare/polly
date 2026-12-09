@@ -39,15 +39,29 @@ struct MenuBarContentView: View {
     /// Panel size chosen by the user by dragging the panel edges. A height of 0 means "fit the content".
     @AppStorage("menuPanelWidth") private var panelWidth: Double = 360
     @AppStorage("menuPanelHeight") private var panelHeight: Double = 0
+    @State private var currentHeight: CGFloat = 0
 
     var body: some View {
         PopoverContent(userSized: panelHeight > 0) { panelHeight = 0 }
             .frame(width: panelWidth, height: panelHeight > 0 ? panelHeight : nil)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { currentHeight = $0 }
+            // The panel is resized at its bottom only: the edge changes the height, the bottom-right corner both. Not
+            // the window's own resizing, which also moves the top edge away from the menu bar.
+            .overlay(alignment: .bottom) {
+                PanelResizer(mode: .height, size: size, resize: resize).frame(height: 8).frame(maxWidth: .infinity)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                PanelResizer(mode: .corner, size: size, resize: resize).frame(width: 14, height: 14)
+            }
             .pollyThemed()
-            .background(PanelResizeSupport { size in
-                panelWidth = size.width
-                panelHeight = size.height
-            })
+    }
+
+    private func size() -> CGSize { CGSize(width: panelWidth, height: currentHeight) }
+
+    private func resize(to size: CGSize) {
+        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1200, height: 800)
+        panelWidth = min(max(280, size.width), screen.width / 2)
+        panelHeight = min(max(120, size.height), screen.height - 20)
     }
 }
 
@@ -64,6 +78,12 @@ private struct PopoverContent: View {
     /// of the slide-in instead of popping in after it.
     @State private var selectedCapabilities: Result<BackendCapabilities, any Error> = .success([])
     @State private var selectedSourceID: UUID?
+    /// What the overview lists; Problems whenever the panel is created.
+    @State private var filter: OverviewFilter = .problems
+    /// The All list's search text.
+    @State private var query = ""
+    /// Hosts opened in the All list.
+    @State private var expandedHosts: Set<HostChecks.ID> = []
 
     /// Auto-sized list grows with its content up to about a quarter of the screen.
     private var autoListHeight: CGFloat {
@@ -73,11 +93,14 @@ private struct PopoverContent: View {
 
     var body: some View {
         let summary = monitor.summary
-        let entries = summary.entries
+        let allChecks = filter == .all && filter.showsFilterBar(on: summary.screen) ? AllChecksList(servers: monitor.servers, states: monitor.states,
+                                                       allHosts: monitor.allHosts, query: query) : nil
+        // What the detail steps through: the checks in the All list, otherwise the problems the filter shows.
+        let entries = allChecks?.entries ?? summary.groups(for: filter).flatMap(\.entries)
         ZStack {
             if let index = entries.firstIndex(where: { $0.id == selectedID }) {
                 ProblemDetailView(entry: entries[index], position: index + 1, total: entries.count,
-                                  capabilities: selectedCapabilities) {
+                                  backTitle: filter == .all ? "All" : "Problems", capabilities: selectedCapabilities) {
                     select(nil)
                 } step: { offset in
                     select(entries[(index + offset + entries.count) % entries.count])
@@ -90,13 +113,18 @@ private struct PopoverContent: View {
                     .id(server.id)
                     .transition(.move(edge: .trailing))
             } else {
-                overview(summary)
+                overview(summary, allChecks: allChecks)
                     .transition(.move(edge: .leading))
             }
         }
         .animation(.easeInOut(duration: 0.22), value: selectedID == nil && selectedSourceID == nil)
         .background(theme.panel)
         .clipped()
+        .onChange(of: summary.groups.map(\.severity)) { filter = filter.keeping(in: monitor.summary) }
+        // Every check is only fetched while the All list is open.
+        .onChange(of: filter) { Task { await monitor.setShowingAll(filter == .all) } }
+        .onAppear { Task { await monitor.setShowingAll(filter == .all) } }
+        .onDisappear { Task { await monitor.setShowingAll(false) } }
     }
 
     /// Creating a backend reads the password, so only do that for a problem that is actually opened.
@@ -114,17 +142,18 @@ private struct PopoverContent: View {
         selectedSourceID = server?.id
     }
 
-    private func overview(_ summary: MonitorSummary) -> some View {
+    private func overview(_ summary: MonitorSummary, allChecks: AllChecksList?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if summary.screen == .problems {
-                header(summary)
+            if filter.showsFilterBar(on: summary.screen) {
+                OverviewFilterBar(summary: summary, filter: $filter, compact: true)
+                    .padding(EdgeInsets(top: 9, leading: 10, bottom: 7, trailing: 10))
+                if allChecks != nil { searchField }
                 theme.divider.frame(height: 1)
-                ScrollView {
-                    problemGroups(summary)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listContentHeight = $0 }
-                }
-                .frame(height: userSized ? nil : autoListHeight)
-                .frame(maxHeight: userSized ? .infinity : nil)
+            }
+            if let allChecks {
+                list(mood: summary.mood) { allList(allChecks) }
+            } else if summary.screen == .problems {
+                list(mood: summary.mood) { problemGroups(summary.groups(for: filter)) }
             } else {
                 hero(summary)
                     .frame(maxWidth: .infinity)
@@ -138,22 +167,89 @@ private struct PopoverContent: View {
         }
     }
 
-    private func header(_ summary: MonitorSummary) -> some View {
-        HStack(spacing: 10) {
-            PollyMascot(mood: summary.mood, size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(summary.headline).font(.system(size: 14, weight: .bold))
-                if !summary.countsLine.isEmpty {
-                    Text(summary.countsLine).font(.system(size: 12)).foregroundStyle(theme.muted)
-                }
-            }
+    /// A scrolling list that grows with its content up to `autoListHeight`, with Polly faintly in the corner: the mood
+    /// without a header taking room. Polly stays put while the list scrolls.
+    private func list(mood: MonitorSummary.Mood, @ViewBuilder content: () -> some View) -> some View {
+        ScrollView {
+            content()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listContentHeight = $0 }
         }
-        .padding(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 14))
+        .frame(height: userSized ? nil : autoListHeight)
+        .frame(maxHeight: userSized ? .infinity : nil)
+        .background(alignment: .bottomTrailing) { PollyWatermark(mood: mood) }
+        .clipped()
     }
 
-    private func problemGroups(_ summary: MonitorSummary) -> some View {
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(theme.faint)
+            TextField("Search hosts and checks", text: $query)
+                .textFieldStyle(.plain)
+            if !query.isEmpty {
+                Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.faint)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(theme.field, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.fieldBorder, lineWidth: 1))
+        .padding(EdgeInsets(top: 0, leading: 10, bottom: 7, trailing: 10))
+    }
+
+    /// Every check per source and host; a host opens with a click, and all of them while searching.
+    private func allList(_ list: AllChecksList) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(list.sections) { section in
+                Text(section.server.name)
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(0.66)
+                    .textCase(.uppercase)
+                    .foregroundStyle(theme.faint)
+                    .padding(EdgeInsets(top: 8, leading: 8, bottom: 4, trailing: 8))
+                if section.isLoading {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Fetching every check…").foregroundStyle(theme.muted)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                }
+                if let error = section.error {
+                    Text(error)
+                        .foregroundStyle(theme.severityText(.critical))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                }
+                ForEach(section.hosts) { host in
+                    let open = !query.isEmpty || expandedHosts.contains(host.id)
+                    HostRow(host: host, open: open) {
+                        if expandedHosts.contains(host.id) { expandedHosts.remove(host.id) } else { expandedHosts.insert(host.id) }
+                    }
+                    if open {
+                        ForEach(host.rows) { row in
+                            CheckRow(row: row) { select(row.entry) }
+                        }
+                    }
+                }
+            }
+            if list.sections.isEmpty {
+                Text(query.isEmpty ? "Nothing to list." : "No host or check matches “\(query)”.")
+                    .foregroundStyle(theme.muted)
+                    .padding(8)
+            }
+        }
+        .padding(EdgeInsets(top: 0, leading: 6, bottom: 6, trailing: 6))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func problemGroups(_ groups: [MonitorSummary.Group]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(summary.groups) { group in
+            ForEach(groups) { group in
                 HStack(spacing: 6) {
                     Text(group.severity.label).foregroundStyle(theme.severityText(group.severity))
                     Text("\(group.entries.count)").fontWeight(.semibold).foregroundStyle(theme.faint)
@@ -352,6 +448,7 @@ struct ProblemRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                RecheckIndicator(entryID: entry.id)
                 if problem.acknowledged {
                     tag("ACK")
                 }
@@ -371,7 +468,7 @@ struct ProblemRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("problem-\(entry.id)")
-        .modifier(IgnoreHostMenu(entry: entry))
+        .modifier(ProblemContextMenu(entry: entry))
         .onHover { hovered = $0 }
     }
 
@@ -383,6 +480,83 @@ struct ProblemRow: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.border, lineWidth: 1))
+    }
+}
+
+/// A host in the All list: its worst state and what its checks add up to. Clicking opens or closes it.
+private struct HostRow: View {
+    let host: HostChecks
+    let open: Bool
+    let toggle: () -> Void
+    @Environment(\.pollyTheme) private var theme
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 7) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(theme.faint)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 10)
+                StatusIcon(severity: host.worst, size: 15)
+                Text(host.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                Text(host.summary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(host.worst == .ok ? theme.muted : theme.severityText(host.worst))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(host.name), \(host.summary)")
+        .accessibilityValue(open ? "Open" : "Closed")
+        .modifier(ProblemContextMenu(entry: ProblemEntry(server: host.server,
+                                                         problem: ServiceProblem(host: host.name, service: "", severity: host.worst))))
+        .onHover { hovered = $0 }
+    }
+}
+
+/// A check under its host in the All list; clicking opens it in the detail.
+private struct CheckRow: View {
+    let row: HostChecks.Row
+    let open: () -> Void
+    @Environment(\.pollyTheme) private var theme
+    @State private var hovered = false
+
+    var body: some View {
+        let problem = row.entry.problem
+        Button(action: open) {
+            HStack(spacing: 8) {
+                StatusIcon(severity: row.state.severity, size: 12)
+                Text(problem.service).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(problem.output)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(theme.faint)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 130, alignment: .trailing)
+                RecheckIndicator(entryID: row.entry.id)
+                if problem.acknowledged {
+                    Text("ACK").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.muted)
+                }
+                if let since = problem.since {
+                    ProblemAge(since: since)
+                }
+            }
+            .padding(EdgeInsets(top: 3, leading: 33, bottom: 3, trailing: 8))
+            .background(hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .opacity(problem.acknowledged ? 0.55 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(ProblemContextMenu(entry: row.entry))
+        .onHover { hovered = $0 }
     }
 }
 
@@ -404,42 +578,75 @@ private struct ProblemAge: View {
     }
 }
 
-/// Makes the MenuBarExtra panel user-resizable and reports sizes chosen by dragging its edges.
-private struct PanelResizeSupport: NSViewRepresentable {
-    var onUserResize: (CGSize) -> Void
+/// A resize handle at the bottom of the panel. Done in AppKit: a cursor-update tracking area gets the resize pointer
+/// right also when the pointer comes in from outside the panel, where a SwiftUI hover loses against the window
+/// resetting the pointer.
+private struct PanelResizer: NSViewRepresentable {
+    enum Mode { case height, corner }
 
-    func makeNSView(context: Context) -> TrackingView {
-        let view = TrackingView()
-        view.onUserResize = onUserResize
+    var mode: Mode
+    /// The panel's size now.
+    var size: () -> CGSize
+    var resize: (CGSize) -> Void
+
+    func makeNSView(context: Context) -> HandleView {
+        let view = HandleView()
+        updateNSView(view, context: context)
         return view
     }
 
-    func updateNSView(_ view: TrackingView, context: Context) {
-        view.onUserResize = onUserResize
+    func updateNSView(_ view: HandleView, context: Context) {
+        view.mode = mode
+        view.size = size
+        view.resize = resize
     }
 
-    final class TrackingView: NSView {
-        var onUserResize: ((CGSize) -> Void)?
-        private var observer: NSObjectProtocol?
+    final class HandleView: NSView {
+        var mode = Mode.height
+        var size: () -> CGSize = { .zero }
+        var resize: (CGSize) -> Void = { _ in }
+        /// The pointer on screen and the panel's size when the drag started.
+        private var start: (mouse: NSPoint, size: CGSize)?
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
-            guard let window else { return }
-            window.styleMask.insert(.resizable)
-            window.contentMinSize = NSSize(width: 280, height: 120)
-            observer = NotificationCenter.default.addObserver(
-                forName: NSWindow.didResizeNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    // Only react to the user dragging, not to SwiftUI resizing the panel to fit.
-                    guard let self, let window = self.window, window.inLiveResize,
-                          let size = window.contentView?.frame.size else { return }
-                    self.onUserResize?(size)
-                }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .activeAlways, .inVisibleRect],
+                                           owner: self))
+        }
+
+        override func cursorUpdate(with event: NSEvent) {
+            cursor.set()
+        }
+
+        private var cursor: NSCursor {
+            switch mode {
+            case .height: return .resizeUpDown
+            case .corner:
+                if #available(macOS 15, *) { return .frameResize(position: .bottomRight, directions: .all) }
+                return .crosshair
             }
         }
-        // The observer is removed in viewDidMoveToWindow when the view leaves its window.
+
+        // The panel isn't key while the pointer is elsewhere; the first click must already grab the edge.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            start = (NSEvent.mouseLocation, size())
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start else { return }
+            cursor.set()
+            let mouse = NSEvent.mouseLocation
+            // Screen coordinates run upwards, so moving down makes the panel taller.
+            let height = start.size.height + start.mouse.y - mouse.y
+            let width = mode == .corner ? start.size.width + mouse.x - start.mouse.x : start.size.width
+            resize(CGSize(width: width, height: height))
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            start = nil
+        }
     }
 }

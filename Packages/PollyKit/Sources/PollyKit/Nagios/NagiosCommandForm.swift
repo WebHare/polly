@@ -16,15 +16,21 @@ enum NagiosCommand: String, Sendable {
     case disableNotifications = "11"
     /// ENABLE_NOTIFICATIONS: program-wide, for every host and service.
     case enableNotifications = "12"
+    /// SCHEDULE_SVC_CHECK; with force_check Nagios turns it into SCHEDULE_FORCED_SVC_CHECK.
+    case serviceCheck = "7"
+    /// SCHEDULE_HOST_CHECK; with force_check Nagios turns it into SCHEDULE_FORCED_HOST_CHECK.
+    case hostCheck = "96"
 
     /// Whether the form and the command name a service.
-    var hasService: Bool { self == .acknowledge || self == .serviceDowntime }
+    var hasService: Bool { self == .acknowledge || self == .serviceDowntime || self == .serviceCheck }
     var isDowntime: Bool { [.serviceDowntime, .hostDowntime, .hostServicesDowntime].contains(self) }
     /// A program-wide command: it names no host or service.
     var isProgramWide: Bool { self == .disableNotifications || self == .enableNotifications }
 
     /// The acknowledgement of this problem: of the service, or of the host for a host problem.
     static func acknowledge(_ problem: ServiceProblem) -> NagiosCommand { problem.isHost ? .acknowledgeHost : .acknowledge }
+    /// Running this problem's own check now: the service, or the host for a host problem.
+    static func recheck(_ problem: ServiceProblem) -> NagiosCommand { problem.isHost || problem.service.isEmpty ? .hostCheck : .serviceCheck }
     /// The downtime of just this problem's own check.
     static func downtime(_ problem: ServiceProblem) -> NagiosCommand { problem.isHost ? .hostDowntime : .serviceDowntime }
 
@@ -37,6 +43,8 @@ enum NagiosCommand: String, Sendable {
         case .hostServicesDowntime: "the downtime of the services on \(problem.host)"
         case .disableNotifications: "turning notifications off"
         case .enableNotifications: "turning notifications on"
+        case .serviceCheck: "the recheck of \(problem.service)"
+        case .hostCheck: "the recheck of host \(problem.host)"
         }
     }
 }
@@ -86,6 +94,35 @@ enum NagiosCommandForm {
         return Data(encode(fields).utf8)
     }
 
+    /// The POST body for a forced recheck. The check time is the form's own prefilled "now", in the server's notation
+    /// and time zone. Like the program-wide commands these only have author and comment fields when `CMT_` in cgi.cfg
+    /// asks for them; then they are sent, with the form's default comment or one of Polly's.
+    static func recheckBody(_ command: NagiosCommand, problem: ServiceProblem, form: [String: String], author: String) throws -> Data {
+        guard command == .serviceCheck || command == .hostCheck else { throw BackendError("This command is not a recheck.") }
+        for value in [problem.host] + (command.hasService ? [problem.service] : []) {
+            guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  value.rangeOfCharacter(from: .controlCharacters) == nil, !value.contains(";") else {
+                throw BackendError("Host and check are required and cannot contain semicolons or control characters.")
+            }
+        }
+        guard let start = form["start_time"], !start.isEmpty else {
+            throw BackendError("Nagios did not say when to run the check. Check your command permissions in the browser.")
+        }
+        var fields = ["cmd_typ": command.rawValue, "cmd_mod": "2", "host": problem.host, "start_time": start, "force_check": "on"]
+        if command.hasService { fields["service"] = problem.service }
+        if let token = form["nagFormId"] { fields["nagFormId"] = token }
+        if let prefilled = form["com_data"] {
+            let comment = prefilled.isEmpty ? "Recheck from Polly" : prefilled
+            let author = form["com_author"].flatMap { $0.isEmpty ? nil : $0 } ?? author
+            for value in [author, comment] where value.rangeOfCharacter(from: .controlCharacters) != nil || value.contains(";") {
+                throw BackendError("The author and comment cannot contain semicolons or control characters.")
+            }
+            fields["com_author"] = author
+            fields["com_data"] = comment
+        }
+        return Data(encode(fields).utf8)
+    }
+
     /// The POST body for a command. `form` is the fetched form, which supplies the CSRF token and the
     /// date notation the server uses.
     static func body(_ command: NagiosCommand, problem: ServiceProblem, input: CommandInput, form: [String: String]) throws -> Data {
@@ -106,6 +143,8 @@ enum NagiosCommandForm {
             if input.notify { fields["send_notification"] = "on" }
         case .disableNotifications, .enableNotifications:
             throw BackendError("This command is not about a problem.")
+        case .serviceCheck, .hostCheck:
+            throw BackendError("A recheck takes no comment.")
         case .serviceDowntime, .hostDowntime, .hostServicesDowntime:
             for value in [input.start, input.end] {
                 guard !value.isEmpty, value.range(of: #"^[0-9/:T .-]+$"#, options: .regularExpression) != nil else {

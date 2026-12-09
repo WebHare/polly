@@ -29,9 +29,10 @@ When a real server turns out to behave differently from this document, update th
 | Connection test | `GET statusjson.cgi?query=programstatus` | JSON |
 | Status | `GET statusjson.cgi?query=hostcount`, `servicecount`, `servicelist`, `hostlist` and `programstatus`, in parallel | JSON |
 | One host with all its checks (MCP `get_host`) | `GET statusjson.cgi?query=host&hostname=…` and `servicelist&hostname=…&details=true` | JSON |
+| Every check (the All filter, only while it is shown) | `GET statusjson.cgi?query=hostlist&details=true` and `servicelist&details=true`, in parallel | JSON |
 | Check page | `GET extinfo.cgi?type=2&host=…&service=…`, or `type=1&host=…` for a host | HTML, opened in the browser |
 | Related link | the same `extinfo.cgi` page, read by Polly | HTML |
-| Command form | `GET cmd.cgi?cmd_typ=33\|34\|55\|56\|86&host=…[&service=…]`, or `cmd_typ=11\|12` without host | HTML form (+ CSRF cookie on 4.5.12+) |
+| Command form | `GET cmd.cgi?cmd_typ=7\|33\|34\|55\|56\|86\|96&host=…[&service=…]`, or `cmd_typ=11\|12` without host | HTML form (+ CSRF cookie on 4.5.12+) |
 | Command | `POST cmd.cgi` | HTML confirmation or error |
 
 All CGIs live under `<base URL>/nagios/cgi-bin/`. The user enters only the base URL (e.g.
@@ -224,6 +225,18 @@ statusjson.cgi?query=servicelist&hostname=web01&details=true
 - An unknown host is `type_code` 6 (Option Value Invalid) with the message "The host '…' could not be found.";
   Polly passes that message on.
 
+### query=hostlist and servicelist without filters (every check)
+
+```
+statusjson.cgi?query=hostlist&details=true
+statusjson.cgi?query=servicelist&details=true
+```
+
+- Only asked for while the overview's **All** filter is shown: right away, and again with every refresh of the
+  source until All is closed. Polling otherwise fetches problems only.
+- Without `hoststatus`/`servicestatus` both list everything, up/OK and pending included, with the same fields as
+  above. On a large installation this is the heaviest request Polly makes, hence only on demand.
+
 ## extinfo.cgi (check page and related link)
 
 ```
@@ -256,7 +269,7 @@ anchors, recognized by their `alt`/`title` text:
 - Errors are `<P><DIV CLASS='errorMessage'>…</DIV></P>` with "Error: Service Not Found!", "Error: Service Status
   Not Found!" or "It appears as though you do not have permission to view information for this service...".
 
-## cmd.cgi (acknowledge, downtime and notifications)
+## cmd.cgi (acknowledge, downtime, recheck and notifications)
 
 Commands go through the same form the web interface uses (`cgi/cmd.c`), in two steps: fetch the form, then post
 it. Nothing changes on the server until the post.
@@ -268,6 +281,8 @@ it. Nothing changes on the server until the post.
 | Schedule downtime for a service | `56` (`CMD_SCHEDULE_SVC_DOWNTIME`) |
 | Schedule downtime for a host (not its services) | `55` (`CMD_SCHEDULE_HOST_DOWNTIME`) |
 | Schedule downtime for all services of a host (not the host) | `86` (`CMD_SCHEDULE_HOST_SVC_DOWNTIME`) |
+| Run a service check now | `7` (`CMD_SCHEDULE_SVC_CHECK`, with `force_check`) |
+| Run a host check now | `96` (`CMD_SCHEDULE_HOST_CHECK`, with `force_check`) |
 | Turn notifications off program-wide | `11` (`CMD_DISABLE_NOTIFICATIONS`) |
 | Turn notifications on program-wide | `12` (`CMD_ENABLE_NOTIFICATIONS`) |
 
@@ -484,6 +499,34 @@ The form, as printed by `request_command_data` (seen this way on monitor.webhare
 - `cmd.cgi` writes `[<now>] DISABLE_NOTIFICATIONS;<now + schedule_delay * 60>` to the command file
   (`commit_command`); the core ignores the extra field.
 
+### Recheck (7 and 96)
+
+The same two steps, for **Recheck now**: `7` for a service, `96` for the host itself (a host problem, or the host
+of the All list).
+
+```
+GET <base>/nagios/cgi-bin/cmd.cgi?cmd_typ=7&host=web01&service=HTTP
+```
+
+The form (`request_command_data` in `cgi/cmd.c`) has `host`, for `7` also `service`, `start_time` ("Check Time",
+prefilled with the server's now in its own `date_format`) and the `force_check` checkbox, unchecked.
+
+- **Check the form**: as for the other commands, `cmd_typ`, `cmd_mod=2`, `host` and (for `7`) `service` must echo
+  the request.
+- **Body**: `cmd_typ`, `cmd_mod=2`, `host`, `service` (for `7`), `start_time` exactly as the form prefilled it,
+  `force_check=on` and `nagFormId` when the form had one. Polly never writes a date itself here, so the server's
+  date notation and time zone don't matter. Without `start_time` the commit fails with "Start time must be
+  non-zero or bad format has been submitted.", so a form without it counts as not offered.
+- **Comment**: none by default; like `11`/`12`, a `CMT_SCHEDULE_SVC_CHECK` / `CMT_SCHEDULE_HOST_CHECK` line in
+  `cgi.cfg` adds the fields, and then Polly sends the form's author (or its username) and the form's default
+  comment, or "Recheck from Polly".
+- **Permission**: `is_authorized_for_service_commands` / `is_authorized_for_host_commands`, as for acknowledging.
+- With `force_check`, `commit_command` turns `7` into `SCHEDULE_FORCED_SVC_CHECK;<host>;<service>;<time>` and `96`
+  into `SCHEDULE_FORCED_HOST_CHECK;<host>;<time>`. Forced, the check runs at that time even when active checks are
+  off for it or it is outside its check period; without it, an earlier planned check would win.
+- The result shows in `statusjson.cgi` after the check ran and the status was written (`status_update_interval`),
+  so Polly refreshes the source a few seconds after Nagios accepted the command, not right away.
+
 ## What Nagios does with a command
 
 `cmd.cgi` only writes a line to the external command file; the Nagios core does the actual work. This section
@@ -636,7 +679,7 @@ In `statusjson.cgi`: `enable_notifications` in `programstatus`.
 
 ## Where the mock differs
 
-The mock follows the behaviour described here for the commands Polly uses (`11`, `12`, `33`, `34`, `55`, `56`, `86`), including the
+The mock follows the behaviour described here for the commands Polly uses (`7`, `11`, `12`, `33`, `34`, `55`, `56`, `86`, `96`), including the
 effects in the core: sticky and normal acknowledgements, ignored acknowledgements of OK services, overlapping and
 flexible downtimes, host downtime depth in `hostlist`, the real success and error texts, and the CSRF cookie per
 version (`csrf=on` for 4.5.12+, `csrf=off` for 4.5.11 and older). For `11` and `12` it also mimics the `CMT_`
@@ -648,6 +691,7 @@ out:
 - Authorization: the mock user may command every host and service, and the author is always "Nagios Admin".
 - `schedule_delay` and the `ENTER_STANDBY_MODE`/`ENTER_ACTIVE_MODE` aliases.
 - `status_update_interval`: the mock answers with the new state right away.
+- Rechecks (`7`, `96`) run at once and only change the time of the last check; the state stays what it was set to.
 - Soft states: every service is in a hard state, so a normal acknowledgement ends on every state change.
 
 ## Debugging an exchange
