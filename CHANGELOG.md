@@ -11,6 +11,9 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 - A filter bar on Mac and iPhone: **Problems** (the default), one chip per severity, and **All**, which lists every
   check of every Nagios server, also the ones that are fine, per host and with search. The bar stays when all is
   quiet. Polly only fetches all checks while All is chosen.
+- Feeds can list the items that are fine in a new `okItems` list (see doc/feed-format.md), and **All** shows them
+  per group next to the feed's problems; click one for its details. They never count as problems or notify. The
+  WebHare portal's SLA ticket feed lists its OK tickets this way. Older Polly versions keep reading such a feed.
 
 - Choose how often Polly checks each source in its settings: every 5 seconds, 15 seconds, 1 minute (the
   default), 5 minutes or 15 minutes. Each source is checked on its own schedule, so a slow one never holds up
@@ -21,6 +24,7 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ### Changed
 
+- A feed item without a title is shown as "Untitled #<id>" instead of making the whole feed unreadable.
 - The overview has no header any more: Polly's mood is a faint drawing in the corner behind the list, so there is
   more room for problems. On iPhone the "Problems" title and the sources button are gone as well; the Sources tab
   is right below.

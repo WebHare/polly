@@ -71,6 +71,12 @@ public struct FeedClient: MonitorBackend {
         return try FeedDocument.status(from: data, statusCode: http.statusCode, fetchedAt: started)
     }
 
+    /// Every item per group, A–Z: the problems and the OK items of one fetch. `MonitorModel` takes them from the
+    /// status of its last refresh instead (`ServerStatus.allHosts`), so All costs no extra request.
+    public func fetchAllHosts() async throws -> [HostDetail] {
+        try await fetchStatus().allHosts ?? []
+    }
+
     public func checkURL(for problem: ServiceProblem) throws -> URL {
         guard let link = problem.link else { throw BackendError("The feed has no page for this item.") }
         return link

@@ -18,8 +18,8 @@
 //   authorized_for_system_commands (systemCommands=off refuses them) and take a comment only when CMT_ asks for one
 // --no-rotate starts with automatic rotation paused.
 //
-// Also serves /polly/feed.json: the same problems as a Polly feed (doc/feed-format.md), one item per service that
-// is not OK and per host that is down. It accepts the Basic login, or --token as "Authorization: Bearer <token>"
+// Also serves /polly/feed.json: the same checks as a Polly feed (doc/feed-format.md), one item per service that
+// is not OK and per host that is down, and one OK item (okItems) per service that is OK. It accepts the Basic login, or --token as "Authorization: Bearer <token>"
 // or "X-API-Key: <token>".
 //
 // Mock-only, without auth:
@@ -368,29 +368,30 @@ function feed(req) {
       url: link({ type: 1, host: name }),
     });
   }
-  let okCount = 0;
+  // OK services go in okItems, apart from the problems, as older Polly versions refuse severity "ok" in items.
+  const okItems = [];
+  const item = (s) => ({
+    id: `${s.host}/${s.name}`,
+    group: s.host,
+    title: s.name,
+    severity: SERVICE_NAME[s.status],
+    since: iso(s.lastChange),
+    summary: OUTPUT[s.status],
+    details: "Served by the mock's Polly feed.",
+    acknowledged: !!s.ack,
+    url: link({ type: 2, host: s.host, service: s.name }),
+    fields: [{ label: "Host", value: s.host }, { label: "Downtime", value: downtimeDepth(s.host, s.name) ? "yes" : "no" }],
+  });
   for (const s of services) {
+    if (s.status === SERVICE.pending) continue;
     if (s.status === SERVICE.ok) {
-      okCount++;
+      okItems.push(item(s));
       continue;
     }
-    if (s.status === SERVICE.pending) continue;
-    items.push({
-      id: `${s.host}/${s.name}`,
-      group: s.host,
-      title: s.name,
-      severity: SERVICE_NAME[s.status],
-      since: iso(s.lastChange),
-      // A deadline, to show how a feed can say when something has to be dealt with.
-      ...(s.status === SERVICE.critical ? { due: iso(s.lastChange + 4 * 3600_000) } : {}),
-      summary: OUTPUT[s.status],
-      details: "Served by the mock's Polly feed.",
-      acknowledged: !!s.ack,
-      url: link({ type: 2, host: s.host, service: s.name }),
-      fields: [{ label: "Host", value: s.host }, { label: "Downtime", value: downtimeDepth(s.host, s.name) ? "yes" : "no" }],
-    });
+    // A deadline, to show how a feed can say when something has to be dealt with.
+    items.push({ ...item(s), ...(s.status === SERVICE.critical ? { due: iso(s.lastChange + 4 * 3600_000) } : {}) });
   }
-  return { polly: 1, url: `${origin}/nagios/`, okCount, noun: { one: "check", other: "checks" }, items };
+  return { polly: 1, url: `${origin}/nagios/`, okCount: okItems.length, noun: { one: "check", other: "checks" }, items, okItems };
 }
 
 // ---------------------------------------------------------------------------------------------

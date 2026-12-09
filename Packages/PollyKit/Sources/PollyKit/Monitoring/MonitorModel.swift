@@ -338,6 +338,11 @@ public final class MonitorModel {
             allHosts[server.id] = .problemsOnly
             return
         }
+        // A source whose answer already lists every check (a feed) needs no request of its own.
+        if case .ok(let status)? = reportedStates[server.id], let hosts = status.allHosts {
+            allHosts[server.id] = .ok(hosts)
+            return
+        }
         if allHosts[server.id] == nil { allHosts[server.id] = .loading }
         let result: AllHostsState
         do {

@@ -199,7 +199,11 @@ sources that are not paused.
     - Why: listing every check is the heaviest request to a monitoring system; Polly shouldn't make it every
       minute for a list nobody looks at.
     - While a source's checks are coming in, it says "Fetching every check…"; if that fails, its error.
-  - Caveat: only Nagios can list its healthy checks. For URL and feed sources All shows their problems.
+  - Feeds list their OK items too (`okItems` in the feed), grouped by their group where Nagios shows its hosts.
+    - A group has no state of its own: it shows the worst state of its items and what they add up to.
+    - Polly takes them from the feed's last refresh, so All costs a feed no extra request.
+    - A feed without `okItems` (an older server) only lists its problems in All; its OK items are only counted.
+  - Caveat: URL sources have no checks besides their problems, so All shows their problems.
 - Polly's mood shows as a faint, fixed drawing of Polly in the bottom right corner behind the list (Problems and
   All), in place of a header.
   - Why: the header with Polly and the headline took a lot of room above the list, and the chips already give
@@ -421,8 +425,17 @@ sources that are not paused.
   items that need attention.
   - Why: things that aren't checks, such as SLA tickets in the WebHare portal, need attention too; the server
     that knows them publishes the list, and Polly needs no knowledge of tickets.
-- The server decides what is wrong and how bad it is: every listed item is a problem with its own severity
-  (critical, warning or unknown). Items that are fine are only counted.
+- The server decides what is wrong and how bad it is: every item in `items` is a problem with its own severity
+  (critical, warning or unknown).
+- A feed can list the items that are fine in a separate `okItems` list, for the All filter.
+  - Why a separate list: older Polly versions refuse a whole feed with a severity they don't know, but ignore keys
+    they don't know, so such a feed keeps working there. The format version stays 1.
+  - OK items never count as problems: no mood, notifications, Problems list or severity chips. An item that moves
+    to `items` notifies like any new problem.
+  - Ids are unique across both lists; an OK item with a severity other than ok refuses the feed.
+  - With `okItems` present, Polly counts that list as what is fine; otherwise `okCount`.
+  - Clicking an OK item in All opens it in the problem detail, like a problem: summary, details, fields, due date
+    and **Open in browser**.
   - Why: the deadlines and priorities are business rules of the server; when it raises an item's severity as a
     deadline nears, Polly notifies about it like any severity change.
 - An item is shown like a service: its group where the host goes, its title where the service goes, its summary
@@ -433,6 +446,9 @@ sources that are not paused.
 - Feeds are read-only: no acknowledgements, downtimes or monitoring notification switch.
 - Only http and https links of a feed are opened; other links are ignored.
   - Why: a feed must not make Polly open files or other apps.
+- An item without a title is shown as "Untitled #<id>" instead of refusing the feed.
+  - Why: a title is data from the server's users (a ticket's subject), not a format mistake; one empty subject
+    shouldn't make every other item disappear.
 - A feed Polly can't use makes the source unreachable with the reason: not JSON, an unknown format version
   (asking the user to update Polly), a missing or invalid field (naming the item), a duplicate id, or the feed's
   own `error` message. An item with a mistake is not quietly left out.
