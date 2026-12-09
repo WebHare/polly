@@ -73,7 +73,7 @@ Other keys are ignored, so a feed can carry more than Polly uses.
 |----------------|----------|---------|
 | `id`           | yes      | Stable, unique key (a text or a whole number). Notifications compare items by id, so keep it the same while the item exists, also when its title changes. |
 | `group`        | yes      | Shown where Nagios shows the host: the customer, project or system. May be empty. |
-| `title`        | yes      | Shown where Nagios shows the service. |
+| `title`        | no       | Shown where Nagios shows the service. An item without one (missing, `null` or empty) is shown as "Untitled #<id>" rather than refusing the feed; but do send a title. |
 | `severity`     | yes      | `critical`, `warning` or `unknown` (`ok` only in `okItems`, where it may be left out). Decides the grouping, Polly's mood and the notifications. Raise it as a deadline comes closer to get a notification. |
 | `since`        | no       | When the item got its current severity (not when it was created): the age in the list. |
 | `due`          | no       | Deadline, shown in the detail as "in 6d" or "2h overdue". |
@@ -117,7 +117,7 @@ OK items in their own key, a feed keeps working in those versions, still at form
   its own switch and notification bell in Polly.
 - Answer with HTTP 200 and the document. Any other status makes the source unreachable; a JSON body with
   `{"error": "Token expired"}` is shown as the reason. HTTP 401 and 403 are reported as failed authentication.
-- A document that breaks these rules (a missing required key, an unknown severity, a duplicate id or an invalid
+- A document that breaks these rules (a missing required key other than `title`, an unknown severity, a duplicate id or an invalid
   date, in `items` or `okItems`) is refused as a whole, with a message naming the item, so mistakes are visible
   rather than quietly dropped.
 - Feeds are read-only: Polly can't acknowledge or snooze items.

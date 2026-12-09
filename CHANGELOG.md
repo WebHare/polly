@@ -24,6 +24,7 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ### Changed
 
+- A feed item without a title is shown as "Untitled #<id>" instead of making the whole feed unreadable.
 - The overview has no header any more: Polly's mood is a faint drawing in the corner behind the list, so there is
   more room for problems. On iPhone the "Problems" title and the sources button are gone as well; the Sources tab
   is right below.

@@ -446,6 +446,9 @@ sources that are not paused.
 - Feeds are read-only: no acknowledgements, downtimes or monitoring notification switch.
 - Only http and https links of a feed are opened; other links are ignored.
   - Why: a feed must not make Polly open files or other apps.
+- An item without a title is shown as "Untitled #<id>" instead of refusing the feed.
+  - Why: a title is data from the server's users (a ticket's subject), not a format mistake; one empty subject
+    shouldn't make every other item disappear.
 - A feed Polly can't use makes the source unreachable with the reason: not JSON, an unknown format version
   (asking the user to update Polly), a missing or invalid field (naming the item), a duplicate id, or the feed's
   own `error` message. An item with a mistake is not quietly left out.

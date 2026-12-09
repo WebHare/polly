@@ -140,8 +140,9 @@ public enum FeedDocument {
 
         guard let id = raw["id"]?.identifier, !id.isEmpty else { throw fail("has no \"id\".") }
         let group = try text("group")
-        let title = try text("title")
-        guard !title.isEmpty else { throw fail("has no \"title\".") }
+        // An item without a title gets one, so one sloppy item doesn't make the whole feed unreadable.
+        var title = try optionalText("title")
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { title = "Untitled #\(id)" }
         let severity: Severity
         if isOK {
             // "ok", or left out: an OK item is never a problem, whatever it says.

@@ -94,6 +94,19 @@ struct FeedTests {
         #expect(Set(result.problems.map(\.id)) == ["a", "b"])
     }
 
+    /// One item without a title must not make the whole feed unreadable: it gets a title of its own.
+    @Test func anItemWithoutATitleIsCalledUntitled() throws {
+        let result = try status("""
+            {"polly":1,"items":[{"id":"a","group":"g","title":"","severity":"warning"},
+                                {"id":7,"group":"g","severity":"critical"}],
+             "okItems":[{"id":"c","group":"g","title":"   "},{"id":"d","group":"g","title":null}]}
+            """)
+        #expect(result.problems.map(\.title) == ["Untitled #7", "Untitled #a"])
+        #expect(result.okItems?.map(\.title) == ["Untitled #c", "Untitled #d"])
+        #expect(failure(#"{"polly":1,"items":[{"id":"a","group":"g","title":3,"severity":"warning"}]}"#)
+            == "Feed item #1 has a \"title\" that is not a text.")
+    }
+
     @Test func linksOtherThanWebPagesAreIgnored() throws {
         let result = try status("""
             {"polly":1,"url":"javascript:alert(1)","items":[{"id":"a","group":"g","title":"t","severity":"unknown","url":"file:///etc/passwd"}]}
@@ -114,8 +127,6 @@ struct FeedTests {
             == "Feed item #1 has no \"id\".")
         #expect(failure(#"{"polly":1,"items":[{"id":"a","title":"t","severity":"warning"}]}"#)
             == "Feed item #1 has no \"group\".")
-        #expect(failure(#"{"polly":1,"items":[{"id":"a","group":"g","severity":"warning"}]}"#)
-            == "Feed item #1 has no \"title\".")
         #expect(failure(#"{"polly":1,"items":[{"id":"a","group":"g","title":"t","severity":"ok"}]}"#)
             == "Feed item #1 has severity \"ok\"; it must be critical, warning or unknown.")
         #expect(failure(#"{"polly":1,"items":[{"id":"a","group":"g","title":"t","severity":"warning","since":"yesterday"}]}"#)
@@ -233,8 +244,6 @@ struct FeedTests {
             == "Feed OK item #1 has severity \"warning\"; it must be ok or left out.")
         #expect(failure(#"{"polly":1,"items":[],"okItems":[{"id":"a","group":"g","title":"t","severity":"fine"}]}"#)
             == "Feed OK item #1 has severity \"fine\"; it must be ok or left out.")
-        #expect(failure(#"{"polly":1,"items":[],"okItems":[{"id":"a","group":"g","severity":"ok"}]}"#)
-            == "Feed OK item #1 has no \"title\".")
         #expect(failure(#"{"polly":1,"items":[],"okItems":[{"group":"g","title":"t"}]}"#)
             == "Feed OK item #1 has no \"id\".")
         #expect(failure(#"{"polly":1,"items":[],"okItems":[{"id":"a","group":"g","title":"t","due":"soon"}]}"#)
