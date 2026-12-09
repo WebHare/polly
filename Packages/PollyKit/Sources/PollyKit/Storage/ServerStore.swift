@@ -104,6 +104,12 @@ public final class ServerStore: @unchecked Sendable {
         try withSettings { $0.hideServicesOnDownHosts = hide }
     }
 
+    public var hideInDowntime: Bool { read(\.hideInDowntime) }
+
+    public func setHideInDowntime(_ hide: Bool) throws {
+        try withSettings { $0.hideInDowntime = hide }
+    }
+
     public var syncWithICloud: Bool { read(\.syncWithICloud) }
 
     // MARK: - MCP

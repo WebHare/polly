@@ -193,5 +193,8 @@ struct ServerStoreTests {
         #expect(reopened.hideServicesOnDownHosts)
         try reopened.setHideServicesOnDownHosts(false)
         #expect(try !ServerStore(fileURL: file, credentials: InMemoryCredentialStore()).hideServicesOnDownHosts)
+        #expect(reopened.hideInDowntime)
+        try reopened.setHideInDowntime(false)
+        #expect(try !ServerStore(fileURL: file, credentials: InMemoryCredentialStore()).hideInDowntime)
     }
 }

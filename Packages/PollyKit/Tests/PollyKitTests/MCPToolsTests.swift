@@ -25,6 +25,7 @@ struct MCPToolsTests {
         var lastAttempts: [UUID: Date] = [:]
         var lastSuccesses: [UUID: Date] = [:]
         var hideServicesOnDownHosts = true
+        var hideInDowntime = true
         var backends: [UUID: FakeBackend] = [:]
         var secrets: [String] = ["hunter2"]
         func backend(for server: NagiosServer) throws -> any MonitorBackend {
@@ -118,6 +119,21 @@ struct MCPToolsTests {
         let result = try value(await call("list_problems", source: source))
         guard case .array(let problems) = result["problems"] else { Issue.record("no list"); return }
         #expect(problems.count == 3)
+    }
+
+    @Test func listProblemsFollowsTheDowntimeFilter() async throws {
+        let source = source()
+        guard case .ok(var status) = source.states[nagios.id] else { Issue.record("no status"); return }
+        status.problems.append(ServiceProblem(host: "web2", service: "Disk", severity: .warning, downtimeDepth: 1))
+        source.states[nagios.id] = .ok(status)
+        guard case .array(let hidden) = try value(await call("list_problems", source: source))["problems"] else {
+            Issue.record("no list"); return
+        }
+        source.hideInDowntime = false
+        guard case .array(let shown) = try value(await call("list_problems", source: source))["problems"] else {
+            Issue.record("no list"); return
+        }
+        #expect(shown.count == hidden.count + 1)
     }
 
     @Test func passwordsAreRedacted() async throws {

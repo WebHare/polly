@@ -111,6 +111,38 @@ import Testing
         #expect(summary.entries.map(\.problem.id).sorted() == ["a/", "a/HTTP"])
     }
 
+    /// Scheduled maintenance is not news: a host or service in downtime is not listed or counted, and a host
+    /// that is down in its downtime doesn't make Polly squawk.
+    @Test func problemsInDowntimeAreHidden() {
+        let problems = [ServiceProblem.host("a", .down, downtimeDepth: 1),
+                        ServiceProblem(host: "a", service: "HTTP", severity: .critical),
+                        ServiceProblem(host: "b", service: "Disk", severity: .warning, downtimeDepth: 1),
+                        ServiceProblem(host: "c", service: "Load", severity: .warning)]
+        let summary = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)])
+        #expect(summary.entries.map(\.problem.id) == ["c/Load"])
+        #expect(summary.headline == "Polly is fidgeting: 1 warning")
+        #expect(summary.mood == .warning)
+        #expect(summary.badge == "1")
+    }
+
+    /// Only downtime hidden: everything else is quiet.
+    @Test func onlyDowntimeLeftIsQuiet() {
+        let problems = [ServiceProblem.host("a", .down, downtimeDepth: 1)]
+        let summary = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)])
+        #expect(summary.screen == .ok)
+        #expect(summary.mood == .ok)
+    }
+
+    /// With the filter off, problems in downtime are listed with their marker.
+    @Test func problemsInDowntimeCanBeShown() {
+        let problems = [ServiceProblem.host("a", .down, downtimeDepth: 1),
+                        ServiceProblem(host: "b", service: "Disk", severity: .warning, downtimeDepth: 1)]
+        let summary = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)],
+                                     hideInDowntime: false)
+        #expect(summary.entries.map(\.problem.id) == ["a/", "b/Disk"])
+        #expect(summary.headline == "Polly is squawking: 1 host down")
+    }
+
     /// The same host name on another server is another host.
     @Test func aDownHostOnlyHidesItsOwnServersServices() {
         let summary = MonitorSummary(servers: [nagios, other], states: [

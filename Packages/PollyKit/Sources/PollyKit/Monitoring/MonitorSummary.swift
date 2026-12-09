@@ -47,7 +47,8 @@ public struct MonitorSummary: Sendable {
     private var checked = 0
 
     @MainActor
-    public init(servers: [NagiosServer], states: [UUID: MonitorModel.ServerState], hideServicesOnDownHosts: Bool = true) {
+    public init(servers: [NagiosServer], states: [UUID: MonitorModel.ServerState], hideServicesOnDownHosts: Bool = true,
+                hideInDowntime: Bool = true) {
         // Disabled servers are left out as if they weren't configured.
         hasServers = servers.contains(where: \.enabled)
         allDisabled = !servers.isEmpty && !hasServers
@@ -62,7 +63,7 @@ public struct MonitorSummary: Sendable {
             case .ok(let status):
                 checked += 1
                 hosts += status.hosts.total
-                hostsDown += status.hosts.down + status.hosts.unreachable
+                var down = status.hosts.down + status.hosts.unreachable
                 if status.itemNoun != nil {
                     items += status.services.total
                 } else {
@@ -70,7 +71,13 @@ public struct MonitorSummary: Sendable {
                 }
                 answeredServers += 1
                 lastFetched = max(lastFetched ?? status.fetchedAt, status.fetchedAt)
-                let shown = hideServicesOnDownHosts ? status.problems.hidingServicesOnDownHosts : status.problems
+                var shown = hideServicesOnDownHosts ? status.problems.hidingServicesOnDownHosts : status.problems
+                if hideInDowntime {
+                    // A host that is down during its maintenance doesn't count as down either.
+                    down -= shown.filter { $0.isHost && $0.downtimeDepth > 0 }.count
+                    shown = shown.hidingDowntime
+                }
+                hostsDown += max(down, 0)
                 entries += shown.map { ProblemEntry(server: server, problem: $0) }
             case .failed(let message):
                 if unreachable == nil { unreachable = (server, message) }

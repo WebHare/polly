@@ -38,6 +38,7 @@ public final class MonitorModel {
     public private(set) var showDockIcon = false
     public private(set) var debugLog = false
     public private(set) var hideServicesOnDownHosts = true
+    public private(set) var hideInDowntime = true
     public private(set) var syncWithICloud = true
     /// macOS: answer AI assistants over MCP (see `MCPService`).
     public private(set) var mcpEnabled = false
@@ -165,6 +166,7 @@ public final class MonitorModel {
         showDockIcon = store.showDockIcon
         debugLog = store.debugLog
         hideServicesOnDownHosts = store.hideServicesOnDownHosts
+        hideInDowntime = store.hideInDowntime
         syncWithICloud = store.syncWithICloud
         mcpEnabled = store.mcpEnabled
         mcpPort = store.mcpPort
@@ -281,14 +283,20 @@ public final class MonitorModel {
         try store.setHideServicesOnDownHosts(hide)
     }
 
+    public func setHideInDowntime(_ hide: Bool) throws {
+        defer { reload() }
+        try store.setHideInDowntime(hide)
+    }
+
     /// What the overview shows, with the user's filters applied.
     public var summary: MonitorSummary {
-        MonitorSummary(servers: servers, states: states, hideServicesOnDownHosts: hideServicesOnDownHosts)
+        MonitorSummary(servers: servers, states: states, hideServicesOnDownHosts: hideServicesOnDownHosts,
+                       hideInDowntime: hideInDowntime)
     }
 
     public func summary(for sourceID: UUID) -> MonitorSummary {
         MonitorSummary(servers: servers.filter { $0.id == sourceID }, states: states,
-                       hideServicesOnDownHosts: hideServicesOnDownHosts)
+                       hideServicesOnDownHosts: hideServicesOnDownHosts, hideInDowntime: hideInDowntime)
     }
 
     public func setNotifications(_ enabled: Bool, for server: NagiosServer) throws {
@@ -543,7 +551,8 @@ public final class MonitorModel {
 
     public func webSnapshot(now: Date = .now, redactions: [String] = []) -> WebSnapshot {
         WebSnapshot(servers: servers, states: states, lastAttempts: lastAttempts, lastSuccesses: lastSuccesses,
-                    nextPollAt: nextPollAt, now: now, redactions: redactions, hideServicesOnDownHosts: hideServicesOnDownHosts)
+                    nextPollAt: nextPollAt, now: now, redactions: redactions, hideServicesOnDownHosts: hideServicesOnDownHosts,
+                    hideInDowntime: hideInDowntime)
     }
 
     public func refresh(_ server: NagiosServer) async {

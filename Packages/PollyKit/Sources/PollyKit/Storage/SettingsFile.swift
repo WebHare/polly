@@ -28,6 +28,8 @@ public struct PollySettings: Equatable, Sendable {
     public var debugLog = false
     /// List a host that is down as one problem, without the problems of the services on it.
     public var hideServicesOnDownHosts = true
+    /// Leave hosts and services in scheduled downtime out of the problems.
+    public var hideInDowntime = true
     /// Share the sources (not pause or the bell) with this user's other devices through iCloud, and keep keychain
     /// passwords in iCloud Keychain.
     public var syncWithICloud = true
@@ -93,6 +95,7 @@ public enum SettingsFile {
         settings.showDockIcon = raw.showDockIcon ?? false
         settings.debugLog = raw.debugLog ?? false
         settings.hideServicesOnDownHosts = raw.hideServicesOnDownHosts ?? true
+        settings.hideInDowntime = raw.hideInDowntime ?? true
         settings.syncWithICloud = raw.syncWithICloud ?? true
         settings.mcpEnabled = raw.mcpEnabled ?? false
         if let port = raw.mcpPort {
@@ -190,6 +193,7 @@ public enum SettingsFile {
         var showDockIcon: Bool?
         var debugLog: Bool?
         var hideServicesOnDownHosts: Bool?
+        var hideInDowntime: Bool?
         var syncWithICloud: Bool?
         var mcpEnabled: Bool?
         var mcpPort: Int?
@@ -231,6 +235,9 @@ public enum SettingsFile {
 
             # Show a host that is down as one problem and leave out the problems of the services on it.
             hideServicesOnDownHosts: \(settings.hideServicesOnDownHosts)
+
+            # Leave hosts and services in scheduled downtime out of the problems: maintenance is not news.
+            hideInDowntime: \(settings.hideInDowntime)
 
             # Share the sources with your other devices through iCloud, and keep Keychain passwords in iCloud
             # Keychain. Pausing a source and its notifications stay on this device.

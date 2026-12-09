@@ -23,6 +23,16 @@ struct SettingsFileTests {
         #expect(try SettingsFile.parse(SettingsFile.render(settings)) == settings)
     }
 
+    /// On unless the file says otherwise, as the Alerts pane was drawn.
+    @Test func hidesProblemsInDowntimeByDefault() throws {
+        #expect(try SettingsFile.parse("servers: []\n").hideInDowntime)
+        #expect(try !SettingsFile.parse("hideInDowntime: false\n").hideInDowntime)
+        var settings = PollySettings()
+        settings.hideInDowntime = false
+        #expect(SettingsFile.render(settings).contains("hideInDowntime: false"))
+        #expect(try SettingsFile.parse(SettingsFile.render(settings)) == settings)
+    }
+
     @Test func roundTripsTrickyStrings() throws {
         let names = ["yes", "a: b", "#hash", "trailing ", "quote\"back\\slash", "ümlaut ✓", "multi\nline", "123", "", "- dash", "ok:"]
         var settings = PollySettings(passwordStorage: .file, showDockIcon: true)

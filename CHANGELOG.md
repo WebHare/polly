@@ -4,6 +4,11 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+### Added
+
+- **Hide hosts and services in downtime** in the Alerts settings now works: problems in scheduled downtime are left
+  out of the overview, the menu bar count and the MCP problem list. It is on by default; **All** still lists them.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

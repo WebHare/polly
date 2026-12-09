@@ -171,6 +171,16 @@ sources that are not paused.
       in `polly.yaml`) turns it off, so the services are listed next to their host again.
     - Only the services on that host on the same source are hidden; the same host name on another source is
       another host.
+  - Hosts and services in scheduled downtime are not listed, and don't count in the numbers per severity.
+    - Why: scheduled maintenance is not news; the downtime was planned by someone who already knows.
+    - A host that is down during its downtime doesn't count as down either, so it doesn't make Polly squawk or
+      color the menu bar.
+    - Only the host or service that is in downtime itself is hidden; a downtime for "This host only" leaves the
+      problems of its services listed (unless the host is down and its services are hidden for that).
+    - They stay visible under **All**, with their DOWNTIME marker.
+    - The MCP `list_problems` tool and the public status follow this setting, like the overview.
+    - On by default; "Hide hosts and services in downtime" in the macOS Alerts pane (`hideInDowntime` in
+      `polly.yaml`) turns it off, so they are listed with their DOWNTIME marker again.
   - The age is "<1m", "3m", "2h", "3d" (largest unit only), refreshed every minute.
     - On macOS, hovering shows the exact duration and the local start time.
     - The age is the time since the service's last state change, so a warning escalating to critical restarts
@@ -732,8 +742,9 @@ Drawn from the design and tagged as such, but without function:
 - **Notified** in the problem detail (Polly keeps no record of what it notified about).
 - Other monitoring systems in the Type control (Icinga 2, Checkmk, Zabbix).
 - "Verify TLS certificate" in the add-source form.
-- The Alerts pane (PROTOTYPE) apart from "Hide services on hosts that are down": the other filters (hide
-  acknowledged, soft states, downtime), notification rules and quiet hours are not saved or applied.
+- The Alerts pane (PROTOTYPE) apart from "Hide services on hosts that are down" and "Hide hosts and services in
+  downtime": the other filters (hide acknowledged, soft states), notification rules and quiet hours are not saved
+  or applied.
 - The Team pane remains labeled **PLACEHOLDER** and explains the ideas for a future version:
   - A shared on-call schedule, escalation to the next person if nobody acknowledges an alert, and
     central billing with Pro features for each team member.

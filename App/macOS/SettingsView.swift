@@ -746,7 +746,6 @@ private struct AlertsPane: View {
     @State private var filters = [
         Filter(name: "Hide acknowledged problems", sub: "They stay in the list, collapsed under “Acknowledged”.", on: true),
         Filter(name: "Hide soft states", sub: "Wait until the last retry confirms a problem.", on: true),
-        Filter(name: "Hide hosts and services in downtime", sub: "Scheduled maintenance is not news.", on: true),
     ]
     @State private var quietHours = true
     @State private var letCriticalsThrough = true
@@ -767,7 +766,7 @@ private struct AlertsPane: View {
                 PaneHeader(title: "Alerts", subtitle: "What Polly shows, and when it is allowed to wake you.")
                 HStack(spacing: 8) {
                     PlaceholderTag(text: "PROTOTYPE")
-                    Text("Only hiding services on hosts that are down works; the rest is not saved or applied yet.")
+                    Text("Only hiding services on hosts that are down and hiding downtime work; the rest is not saved or applied yet.")
                         .foregroundStyle(theme.muted)
                 }
             }
@@ -775,6 +774,9 @@ private struct AlertsPane: View {
                 VStack(spacing: 0) {
                     SwitchRow(title: "Hide services on hosts that are down", subtitle: "One dead host, one line.",
                               isOn: hideServicesBinding)
+                    RowDivider()
+                    SwitchRow(title: "Hide hosts and services in downtime", subtitle: "Scheduled maintenance is not news.",
+                              isOn: hideDowntimeBinding)
                     ForEach(filters.indices, id: \.self) { index in
                         RowDivider()
                         SwitchRow(title: filters[index].name, subtitle: filters[index].sub, isOn: $filters[index].on)
@@ -813,6 +815,14 @@ private struct AlertsPane: View {
             monitor.hideServicesOnDownHosts
         } set: { hide in
             do { try monitor.setHideServicesOnDownHosts(hide) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
+        }
+    }
+
+    private var hideDowntimeBinding: Binding<Bool> {
+        Binding {
+            monitor.hideInDowntime
+        } set: { hide in
+            do { try monitor.setHideInDowntime(hide) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
         }
     }
 
