@@ -68,7 +68,8 @@ struct MCPSettingsTests {
         let token = try #require(try store.mcpToken())
         try store.setPasswordStorage(.file)
         #expect(try keychain.password(for: ServerStore.mcpTokenID) == nil)
-        #expect(try String(contentsOf: file, encoding: .utf8).contains("mcpToken: \(token)"))
+        // Read back as YAML: a token that starts with a digit or "-" is written in quotes.
+        #expect(try SettingsFile.parse(String(contentsOf: file, encoding: .utf8)).mcpToken == token)
         #expect(try store.mcpToken() == token)
         let renewed = try store.newMCPToken()
         #expect(try keychain.password(for: ServerStore.mcpTokenID) == nil)
