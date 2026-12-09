@@ -121,6 +121,14 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
   in the add-server card does. The form adapts its placeholder and explanation to it.
 - **Commands are prepared, then submitted.** `prepareCommand` only reads what the server needs (for
   Nagios: its form); nothing changes on the server until `submit`, and a submit is never retried.
+  `recheck` has nothing for the user to fill in, so it fetches the form and posts it once in one call, like
+  `setNotificationsEnabled`.
+- **`BackendKind.capabilities` says what a type supports without creating a backend** (which reads the
+  password), so a context menu can offer Recheck for every row. A test keeps it equal to each backend's own
+  `capabilities`.
+- **The All filter's checks are fetched on demand.** `MonitorModel.setShowingAll(_:)` turns fetching
+  `fetchAllHosts()` on, after each refresh of a source, and off again; `AllChecksList` turns the answers (or, for
+  a source without `.allChecks`, its problems) into the sections, hosts and rows the views show.
 
 ### Talking to Nagios
 
@@ -228,7 +236,9 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
 - **The menu bar icon is Polly's head plus a count.** Critical is a red pill with Polly on its back; the other
   states are monochrome templates, so the warning triangle of the design is not yellow there.
 - **Panel sizes to its content** up to about a quarter of the screen height, then scrolls. It can also be
-  resized by dragging; that size is remembered and a "Fit" button returns to automatic sizing.
+  resized by dragging its bottom edge or bottom-right corner (AppKit handle views, not the window's own resizing,
+  which would also move the top); that size is remembered and a double-click on either returns to automatic
+  sizing.
 - **Each problem shows its age** ("3m", "2h", "3d", largest unit only, refreshed every minute), with the
   exact duration and local start time on hover. The age is time since the service's last state change, so
   a warning escalating to critical restarts it.

@@ -9,7 +9,7 @@ struct PhoneProblemDetail: View {
     @Environment(\.pollyTheme) private var theme
 
     var body: some View {
-        let entries = monitor.summary.entries
+        let entries = entries
         Group {
             if let index = entries.firstIndex(where: { $0.id == entryID }) {
                 ProblemDetailContent(entry: entries[index])
@@ -32,6 +32,14 @@ struct PhoneProblemDetail: View {
         .background(theme.screen)
         .navigationBarTitleDisplayMode(.inline)
         .tint(theme.link)
+    }
+
+    /// The problems, or, for a check opened from the All list, every check of that list.
+    private var entries: [ProblemEntry] {
+        let problems = monitor.summary.entries
+        if problems.contains(where: { $0.id == entryID }) { return problems }
+        let all = AllChecksList(servers: monitor.servers, states: monitor.states, allHosts: monitor.allHosts).entries
+        return all.contains(where: { $0.id == entryID }) ? all : problems
     }
 }
 
@@ -163,13 +171,19 @@ private struct ProblemDetailContent: View {
                 Button("Acknowledge") { prepare(.acknowledge) }
                     .font(.system(size: 17, weight: .semibold))
                     .buttonStyle(PollyButtonStyle(kind: .primary, vertical: 15, radius: 14, expands: true))
-                    .disabled(problem.acknowledged)
+                    // Nothing to acknowledge on a check that is fine; Nagios would ignore it.
+                    .disabled(problem.acknowledged || problem.severity == .ok)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 if capabilities.contains(.commands) {
                     tile("clock", "Downtime") { prepare(.downtime) }
                 }
-                tile("arrow.clockwise", "Recheck", placeholder: true) {}
+                if capabilities.contains(.recheck) {
+                    tile("arrow.clockwise", monitor.rechecks[entry.id] == .sending ? "Rechecking…" : "Recheck") {
+                        run { try await monitor.recheck(entry) }
+                    }
+                    .disabled(monitor.rechecks[entry.id] != nil)
+                }
                 if capabilities.contains(.links) {
                     tile("arrow.up.right", server.kind.openLabel) {
                         run { openURL(try monitor.backend(for: server).checkURL(for: problem)) }
@@ -184,6 +198,11 @@ private struct ProblemDetailContent: View {
                 .buttonStyle(PollyLinkStyle())
                 .padding(.top, 6)
             }
+            if monitor.rechecks[entry.id] == .accepted {
+                Text("Recheck accepted. Polly refreshes in a few seconds.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(theme.severityText(.ok))
+            }
             if working { ProgressView() }
             if let message {
                 Text(message)
@@ -195,8 +214,8 @@ private struct ProblemDetailContent: View {
         .disabled(working)
     }
 
-    /// A 66 pt action tile: glyph above its label. A placeholder is drawn, tagged and does nothing.
-    private func tile(_ symbol: String, _ label: String, placeholder: Bool = false, action: @escaping () -> Void) -> some View {
+    /// A 66 pt action tile: glyph above its label.
+    private func tile(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(theme.tileGlyph).frame(height: 24)
@@ -204,14 +223,9 @@ private struct ProblemDetailContent: View {
             }
             .frame(maxWidth: .infinity, minHeight: 66)
             .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(alignment: .topTrailing) {
-                if placeholder { PlaceholderTag().padding(5) }
-            }
             .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .disabled(placeholder)
-        .opacity(placeholder ? 0.5 : 1)
     }
 
     private func prepare(_ kind: CommandKind) {

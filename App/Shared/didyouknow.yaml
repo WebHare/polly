@@ -1,0 +1,111 @@
+# The "Did you know?" tips on the "Polly is quiet" screen.
+#
+# - title: the sentence shown after "Did you know?". Keep it short enough for one line.
+# - description: shown in a popup when the tip is clicked. Simple Markdown: **bold**, *italic*, `code` and
+#   [links](https://example.com).
+# - platforms (optional): macos and/or ios. Without it the tip is shown everywhere.
+#
+# Only describe features that work: nothing tagged PLACEHOLDER or PROTOTYPE.
+
+tips:
+  - title: Polly has an MCP server.
+    platforms: [macos]
+    description: >-
+      AI assistants such as **Claude Code** can ask Polly what is down and read the checks of a host. Turn it
+      on in **Settings → MCP**, which also shows the command to add Polly to Claude Code. Assistants can only
+      read: they can't acknowledge, schedule downtime or change settings.
+
+  - title: You can pause a source.
+    description: >-
+      Doing maintenance? **Pause** a source and Polly stops checking it until you resume it. Unlike switching
+      it off, it stays in the list, and the menu bar icon shows how many sources are paused so you don't
+      forget them.
+
+  - title: A script can feed Polly.
+    platforms: [macos]
+    description: >-
+      On a Mac a feed can be a JSON file: add a **Feed** source and choose the file with **Browse…**. When
+      the file stops changing, Polly warns you that whatever writes it may have stopped. See the
+      [feed format](https://github.com/WebHare/polly/blob/main/doc/feed-format.md).
+
+  - title: Polly can watch a website by itself.
+    description: >-
+      Add a **URL** source and Polly checks that the name resolves, that the page answers and that its
+      certificate stays valid for at least 14 more days. No monitoring server needed.
+
+  - title: Polly can show your tickets too.
+    description: >-
+      A **feed** lists anything that needs attention, such as SLA tickets or merge requests, next to your
+      Nagios problems. Any server can publish one: see the
+      [feed format](https://github.com/WebHare/polly/blob/main/doc/feed-format.md).
+
+  - title: You can paste a link with the password in it.
+    description: >-
+      Paste `https://user:password@host/` in the URL field and Polly moves the username and password to
+      their own fields. For Nagios you can paste any link to its web interface: Polly keeps just the base.
+
+  - title: You can duplicate a source.
+    description: >-
+      Use **Duplicate…** in a source's context menu to add a similar one without typing everything again. On
+      iPhone and iPad you can also swipe right.
+
+  - title: Every source can have its own check interval.
+    description: >-
+      Under **Poll every** in a source's settings, choose anything from every **5 seconds** for a busy server
+      to every **15 minutes** for a slow feed.
+
+  - title: You can ignore a single host.
+    description: >-
+      One noisy host? Choose **Ignore host** in the context menu of its problem, or use **Settings → Ignored
+      Hosts**. Its problems disappear from the list and the notifications; the rest of its source stays
+      watched.
+
+  - title: A host that is down is just one problem.
+    description: >-
+      When a host goes down, its services fail with it. Polly lists the host once instead of burying the
+      rest under a dozen service problems. You can change this with **Hide services on hosts that are
+      down**.
+
+  - title: Your sources sync to your other devices.
+    description: >-
+      Sources you add on your Mac show up on your iPhone and iPad through **iCloud**, and the other way round.
+      Pausing and notifications stay per device, so pausing on the Mac doesn't silence your phone.
+
+  - title: Polly can put a whole host in downtime.
+    description: >-
+      Open a Nagios problem and choose **Schedule downtime…**. Presets such as **until 09:00 tomorrow** fill
+      in the end, **Applies to** can include all services on the host, and Polly can acknowledge the problem
+      in the same go.
+
+  - title: You can switch off Nagios' notifications.
+    platforms: [macos]
+    description: >-
+      Click a source in the menu bar panel for **Nagios notifications for everyone**. It switches off the
+      notifications Nagios sends to *all* its contacts, so every source line warns you while they're off.
+
+  - title: Notifications are per source.
+    description: >-
+      Click the **bell** next to a source to get notified when its problems appear, change or recover. Polly
+      bundles them into one notification per source, and stays silent about acknowledged problems and
+      downtime.
+
+  - title: Web apps can have an Add to Polly button.
+    description: >-
+      A button on a web page can open Polly's add form, filled in. Polly never adds a source by itself, and a
+      link never holds a password. See
+      [Add to Polly links](https://github.com/WebHare/polly/blob/main/doc/add-to-polly.md).
+
+  - title: Polly can hang on the wall.
+    description: >-
+      The **Polly web dashboard** shows the same overview in a browser, for a TV or a tablet. It is
+      read-only and runs on macOS or Linux. See the
+      [README](https://github.com/WebHare/polly#web-dashboard).
+
+  - title: polly.yaml is plain text.
+    description: >-
+      Polly keeps its sources and settings in **polly.yaml**. You can edit it while Polly isn't running, for
+      example to put your sources in a different order.
+
+  - title: Polly talks to your servers directly.
+    description: >-
+      Polly checks every source straight from your device. Nothing goes through a Polly server.

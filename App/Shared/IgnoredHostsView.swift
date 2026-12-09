@@ -90,21 +90,3 @@ private struct IgnoredSourceHosts: View {
         } catch { errorMessage = error.localizedDescription }
     }
 }
-
-struct IgnoreHostMenu: ViewModifier {
-    let entry: ProblemEntry
-    @Environment(MonitorModel.self) private var monitor
-    @State private var errorMessage: String?
-
-    func body(content: Content) -> some View {
-        content.contextMenu {
-            Button("Ignore host \(entry.problem.host)") {
-                do { try monitor.setIgnored(true, host: entry.problem.host, for: entry.server.id) }
-                catch { errorMessage = error.localizedDescription }
-            }
-        }
-        .alert("Could not ignore host", isPresented: .constant(errorMessage != nil)) {
-            Button("OK") { errorMessage = nil }
-        } message: { Text(errorMessage ?? "") }
-    }
-}

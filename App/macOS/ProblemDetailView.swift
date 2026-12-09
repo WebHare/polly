@@ -7,6 +7,8 @@ struct ProblemDetailView: View {
     /// 1-based place in the problem list, for "2 of 6".
     let position: Int
     let total: Int
+    /// The list "‹" goes back to: "Problems" or "All".
+    let backTitle: String
     let back: () -> Void
     /// Moves to the previous (-1) or next (+1) problem without going back to the list.
     let step: (Int) -> Void
@@ -20,11 +22,12 @@ struct ProblemDetailView: View {
     @State private var working = false
     @State private var message: String?
 
-    init(entry: ProblemEntry, position: Int, total: Int, capabilities: Result<BackendCapabilities, any Error>,
-         back: @escaping () -> Void, step: @escaping (Int) -> Void) {
+    init(entry: ProblemEntry, position: Int, total: Int, backTitle: String = "Problems",
+         capabilities: Result<BackendCapabilities, any Error>, back: @escaping () -> Void, step: @escaping (Int) -> Void) {
         self.entry = entry
         self.position = position
         self.total = total
+        self.backTitle = backTitle
         self.back = back
         self.step = step
         switch capabilities {
@@ -51,7 +54,7 @@ struct ProblemDetailView: View {
                 }
             } else {
                 bar {
-                    Button("‹ Problems", action: back).keyboardShortcut(.cancelAction)
+                    Button("‹ \(backTitle)", action: back).keyboardShortcut(.cancelAction)
                     Spacer()
                     stepper
                 }
@@ -186,18 +189,30 @@ struct ProblemDetailView: View {
             if capabilities.contains(.commands) {
                 Button("Acknowledge…") { prepare(.acknowledge) }
                     .buttonStyle(PollyButtonStyle(kind: .primary, vertical: 7, expands: true))
-                    .disabled(problem.acknowledged)
+                    // Nothing to acknowledge on a check that is fine; Nagios would ignore it.
+                    .disabled(problem.acknowledged || problem.severity == .ok)
             }
             HStack(spacing: 8) {
                 if capabilities.contains(.commands) {
                     Button("Schedule downtime…") { prepare(.downtime) }
                         .buttonStyle(PollyButtonStyle(vertical: 6, expands: true))
                 }
-                Button {} label: {
-                    HStack(spacing: 6) { Text("Recheck now"); PlaceholderTag() }
+                if capabilities.contains(.recheck) {
+                    Button {
+                        run { try await monitor.recheck(entry) }
+                    } label: {
+                        Label(monitor.rechecks[entry.id] == .sending ? "Rechecking…" : "Recheck now", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(PollyButtonStyle(vertical: 6, expands: true))
+                    .disabled(monitor.rechecks[entry.id] != nil)
+                    .help("Ask the server to run this check now")
                 }
-                .buttonStyle(PollyButtonStyle(vertical: 6, expands: true))
-                .disabled(true)
+            }
+            if monitor.rechecks[entry.id] == .accepted {
+                Text("Recheck accepted. Polly refreshes in a few seconds.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.severityText(.ok))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if capabilities.contains(.links) {
                 HStack(spacing: 14) {

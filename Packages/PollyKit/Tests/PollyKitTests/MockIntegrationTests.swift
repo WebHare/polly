@@ -96,6 +96,99 @@ struct MockIntegrationTests {
         try await control("/mock/reset")
     }
 
+    @Test func allHostsListsEveryCheckOfEveryHost() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=warning")
+        let all = try await client().fetchAllHosts()
+        #expect(all.map(\.name) == ["backup.example.com", "db1.example.com", "dns1.example.com", "mail.example.com",
+                                     "web1.example.com", "web2.example.com"])
+        let web1 = try #require(all.first { $0.name == host })
+        #expect(web1.host.state == .up)
+        #expect(web1.services.count == 5)
+        #expect(web1.services.contains { $0.name == "HTTP" && $0.state == .warning })
+        #expect(web1.services.filter { $0.state == .ok }.count == 4)
+        try await control("/mock/reset")
+    }
+
+    /// A forced check runs at once; the mock reports it as just checked.
+    @Test func recheckRunsTheCheckNow() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        let target = try #require(try await problem("HTTP"))
+        let started = Date().addingTimeInterval(-1)
+        try await client().recheck(target)
+        #expect(try #require(try await problem("HTTP")?.lastCheck) >= started)
+
+        // An OK service from the All list, and the host itself.
+        try await client().recheck(ServiceProblem(host: host, service: "PING", severity: .ok))
+        let detail = try await client().fetchHost(host)
+        #expect(try #require(detail.services.first { $0.name == "PING" }?.lastCheck) >= started)
+        try await control("/mock/sethost?host=\(host)&status=down")
+        let down = try #require(try await client().fetchStatus().problems.first { $0.isHost && $0.host == host })
+        try await client().recheck(down)
+        #expect(try #require(try await client().fetchHost(host).host.lastCheck) >= started)
+        await #expect(throws: BackendError.self) {
+            try await client().recheck(ServiceProblem(host: host, service: "No such check", severity: .ok))
+        }
+        try await control("/mock/reset")
+    }
+
+    /// All services are only fetched while the All list is open, and again with every refresh then.
+    @MainActor @Test func modelFetchesEveryCheckOnlyWhileAllIsShown() async throws {
+        try await control("/mock/reset")
+        let settings = try SettingsFile.parse("""
+            passwordStorage: file
+            sources:
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+            """)
+        let monitor = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore(), initial: settings))
+        let source = monitor.servers[0]
+        await monitor.refreshAll()
+        #expect(monitor.allHosts.isEmpty)
+        await monitor.setShowingAll(true)
+        guard case .ok(let first) = monitor.allHosts[source.id] else { Issue.record("not loaded"); return }
+        #expect(first.count == 6)
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        await monitor.refresh(source)
+        let list = AllChecksList(servers: monitor.servers, states: monitor.states, allHosts: monitor.allHosts, query: "HTTP")
+        #expect(list.entries.contains { $0.problem.host == host && $0.problem.severity == .critical })
+        await monitor.setShowingAll(false)
+        #expect(monitor.allHosts.isEmpty)
+        await monitor.refresh(source)
+        #expect(monitor.allHosts.isEmpty)
+        try await control("/mock/reset")
+    }
+
+    /// The model says a recheck is under way until it has refreshed the source after it.
+    @MainActor @Test func modelTracksARecheckUntilTheSourceIsRefreshed() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        let settings = try SettingsFile.parse("""
+            passwordStorage: file
+            sources:
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+            """)
+        let monitor = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore(), initial: settings))
+        monitor.sleep = { _ in }
+        await monitor.refreshAll()
+        let entry = try #require(monitor.summary.entries.first { $0.problem.service == "HTTP" })
+        let before = monitor.lastAttempts[entry.server.id]
+        try await monitor.recheck(entry)
+        // The follow-up refresh runs in a task of its own, which hasn't started yet.
+        #expect(monitor.rechecks[entry.id] == .accepted)
+        while monitor.rechecks[entry.id] != nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(monitor.lastAttempts[entry.server.id] != before)
+
+        let missing = ProblemEntry(server: entry.server, problem: ServiceProblem(host: host, service: "No such check", severity: .ok))
+        await #expect(throws: BackendError.self) { try await monitor.recheck(missing) }
+        #expect(monitor.rechecks[missing.id] == nil)
+        try await control("/mock/reset")
+    }
+
     @Test func statusCarriesCheckDetails() async throws {
         try await control("/mock/reset")
         #expect(try await client().fetchStatus().problems.isEmpty)

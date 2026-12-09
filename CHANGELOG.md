@@ -6,12 +6,28 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ### Added
 
+- **Recheck now** asks Nagios to run a check right away: in the problem detail, and in the context menu of a
+  problem (right-click on a Mac, long press on iPhone). Polly refreshes the source a few seconds later.
+- A filter bar on Mac and iPhone: **Problems** (the default), one chip per severity, and **All**, which lists every
+  check of every Nagios server, also the ones that are fine, per host and with search. The bar stays when all is
+  quiet. Polly only fetches all checks while All is chosen.
+
 - Choose how often Polly checks each source in its settings: every 5 seconds, 15 seconds, 1 minute (the
   default), 5 minutes or 15 minutes. Each source is checked on its own schedule, so a slow one never holds up
   the others. The interval is shared with your other devices through iCloud.
 - macOS: an MCP server, so AI assistants such as Claude Code can ask Polly which servers are down and read the
   checks of a host and their full output. Off by default: turn it on in Settings → MCP, which also shows the
   token and the command that adds Polly to Claude Code. It listens on this Mac only and can only read.
+
+### Changed
+
+- The overview has no header any more: Polly's mood is a faint drawing in the corner behind the list, so there is
+  more room for problems. On iPhone the "Problems" title and the sources button are gone as well; the Sources tab
+  is right below.
+- macOS: resize the menu bar panel by dragging anywhere along its bottom edge (height) or its bottom-right corner;
+  the top no longer resizes it. Double-click that edge to fit the panel to its content again (this replaces the
+  Fit button). The name Polly and its version in the bottom right corner of the panel link to Polly on
+  GitHub.
 
 ## [0.3.0] - 2026-11-30
 

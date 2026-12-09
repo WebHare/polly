@@ -8,6 +8,16 @@ struct BackendPlatformTests {
         #expect(try server.makeBackend(password: nil) is NagiosClient)
     }
 
+    /// The views ask the kind, so a context menu doesn't read the password; it must say what the backend says.
+    @Test func kindKnowsWhatItsBackendSupports() throws {
+        for kind in BackendKind.allCases {
+            let server = NagiosServer(name: "x", baseURL: URL(string: "https://example.com/feed.json")!, username: "", kind: kind)
+            guard let backend = try? server.makeBackend(password: nil) else { continue }
+            #expect(backend.capabilities == kind.capabilities, "\(kind)")
+        }
+        #expect(BackendKind.nagios.capabilities.isSuperset(of: [.recheck, .allChecks]))
+    }
+
     #if !canImport(Security)
     @MainActor @Test func unsupportedURLBackendFailsThroughEveryCaller() async throws {
         let server = NagiosServer(name: "Site", baseURL: URL(string: "https://example.com")!, username: "", kind: .url)
@@ -218,6 +228,37 @@ struct NagiosCommandFormTests {
                                                                     form: ["com_author": "", "com_data": "Maintenance window"],
                                                                     author: "alice"), as: UTF8.self)
         #expect(prefilled == "cmd_mod=2&cmd_typ=11&com_author=alice&com_data=Maintenance%20window")
+    }
+
+    /// SCHEDULE_SVC_CHECK / SCHEDULE_HOST_CHECK with force_check: the check time is the form's own "now", in the
+    /// server's notation, so Polly never has to write a date itself.
+    @Test func recheckBodyForcesTheCheckAtTheFormsTime() throws {
+        let form = ["nagFormId": "t", "start_time": "11-13-2026 09:00:00"]
+        #expect(NagiosCommand.recheck(target) == .serviceCheck)
+        let service = String(decoding: try NagiosCommandForm.recheckBody(.serviceCheck, problem: target, form: form, author: "me"),
+                             as: UTF8.self)
+        #expect(service == "cmd_mod=2&cmd_typ=7&force_check=on&host=host%20%26%20one&nagFormId=t&service=Disk"
+            + "&start_time=11-13-2026%2009%3A00%3A00")
+        let hostProblem = ServiceProblem.host("host & one", .down)
+        #expect(NagiosCommand.recheck(hostProblem) == .hostCheck)
+        let host = String(decoding: try NagiosCommandForm.recheckBody(.hostCheck, problem: hostProblem, form: form, author: "me"),
+                          as: UTF8.self)
+        #expect(host == "cmd_mod=2&cmd_typ=96&force_check=on&host=host%20%26%20one&nagFormId=t&start_time=11-13-2026%2009%3A00%3A00")
+        // Only with CMT_SCHEDULE_SVC_CHECK in cgi.cfg does the form ask for a comment.
+        let commented = String(decoding: try NagiosCommandForm.recheckBody(.serviceCheck, problem: target,
+                                                                           form: form.merging(["com_author": "", "com_data": ""]) { $1 },
+                                                                           author: "me"), as: UTF8.self)
+        #expect(commented.contains("com_author=me&com_data=Recheck%20from%20Polly"))
+        #expect(throws: BackendError.self) {
+            try NagiosCommandForm.recheckBody(.serviceCheck, problem: target, form: ["nagFormId": "t"], author: "me")
+        }
+        #expect(throws: BackendError.self) {
+            try NagiosCommandForm.recheckBody(.serviceCheck, problem: ServiceProblem(host: "a;b", service: "Disk", severity: .ok),
+                                              form: form, author: "me")
+        }
+        #expect(NagiosCommandForm.isForm(["cmd_typ": "7", "cmd_mod": "2", "host": "host & one", "service": "Disk"],
+                                         for: .serviceCheck, problem: target))
+        #expect(NagiosCommandForm.isForm(["cmd_typ": "96", "cmd_mod": "2", "host": "host & one"], for: .hostCheck, problem: hostProblem))
     }
 
     @Test func http200AloneIsNotConfirmation() throws {

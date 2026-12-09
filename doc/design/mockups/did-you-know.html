@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Polly · Did you know? (mockup)</title>
+<style>
+  :root { --accent:#2B6FE6; --navy:#14213D; }
+  body { margin:0; font:13px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; background:#d9dde5; color:#14213D; }
+  body.dark { background:#0b0f19; }
+  .bar { display:flex; gap:12px; align-items:center; padding:12px 20px; font-size:12px; color:#55617D; }
+  body.dark .bar { color:#A3AECA; }
+  .bar button { font:inherit; padding:3px 10px; border-radius:6px; border:1px solid #0002; background:#fff8; cursor:pointer; }
+  .note { max-width:780px; padding:0 20px 8px; font-size:12px; color:#55617D; line-height:1.5; }
+  body.dark .note { color:#A3AECA; }
+  .stage { display:flex; gap:48px; align-items:flex-start; padding:12px 20px 40px; flex-wrap:wrap; }
+  .label { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#7D869B; margin-bottom:8px; }
+
+  /* themes */
+  .t { --panel:#F7F6F3; --text:#14213D; --muted:#55617D; --faint:#7D869B; --divider:rgba(20,33,61,.09);
+       --button:rgba(20,33,61,.07); --footer:rgba(20,33,61,.03); --link:#2563C9; --sel:rgba(61,139,255,.16);
+       --pop:#ffffff; --popborder:rgba(20,33,61,.14); --ok:#13774A; --surface:#ffffff; --phonebg:#F2F1EC; }
+  body.dark .t { --panel:#1B2336; --text:#EEF2FA; --muted:#A3AECA; --faint:#7683A3; --divider:rgba(255,255,255,.08);
+       --button:rgba(255,255,255,.10); --footer:rgba(0,0,0,.14); --link:#7FB1FF; --sel:rgba(61,139,255,.22);
+       --pop:#252F46; --popborder:rgba(255,255,255,.12); --ok:#3DD68C; --surface:#1B2336; --phonebg:#0F1524; }
+
+  /* macOS panel */
+  .panel { width:360px; background:var(--panel); color:var(--text); border-radius:12px; box-shadow:0 12px 40px #0004, 0 0 0 .5px #0003; position:relative; }
+  .hero { text-align:center; padding:22px 28px 18px; }
+  .mascot { border-radius:22%; background:linear-gradient(#22365F,#14213D); display:inline-block; overflow:hidden; box-shadow:0 1px 1px rgba(20,33,61,.18); }
+  .mascot img { display:block; width:100%; height:100%; }
+  .headline { font-size:15px; font-weight:700; margin-top:14px; }
+  .detail { font-size:12.5px; line-height:1.45; color:var(--muted); margin-top:8px; }
+  .section { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); padding:6px 14px 4px; }
+  .src { display:flex; gap:8px; padding:5px 14px; }
+  .src .ico { width:15px; height:15px; border-radius:50%; background:var(--ok); flex:none; margin-top:1px; position:relative; }
+  .src .ico:after { content:""; position:absolute; left:4.5px; top:2.5px; width:4px; height:7px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg); }
+  .src b { font-weight:600; } .src .k { color:var(--faint); margin-left:6px; } .src .line { color:var(--muted); font-size:12px; }
+  .footer { background:var(--footer); border-top:1px solid var(--divider); padding:8px 10px; display:flex; gap:6px; border-radius:0 0 12px 12px; }
+  .footer span { background:var(--button); border-radius:6px; padding:3px 10px; font-weight:500; }
+
+  /* Did you know */
+  .dyk { margin:12px auto 0; display:flex; flex-direction:column; align-items:center; gap:1px; font-size:12px; color:var(--faint);
+         max-width:100%; cursor:pointer; border-radius:6px; padding:3px 8px; position:relative; }
+  .dyk:hover { background:var(--sel); }
+  .dyk .lead { font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); white-space:nowrap; }
+  .phone .dyk .lead { font-size:12px; }
+  .dyk .win { height:1.45em; overflow:hidden; position:relative; text-align:center; width:100%; }
+  .dyk .reel { transition:transform .45s cubic-bezier(.3,.7,.2,1); }
+  .dyk .reel.jump { transition:none; }
+  .dyk .item { height:1.45em; line-height:1.45em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--link); }
+  .phone .dyk { font-size:14px; margin-top:22px; }
+
+  .pop { position:absolute; z-index:5; width:300px; background:var(--pop); color:var(--text); border-radius:10px; padding:14px 16px 12px;
+         box-shadow:0 10px 30px #0005, 0 0 0 1px var(--popborder); text-align:left; font-size:12.5px; line-height:1.5; display:none; cursor:default; }
+  .pop.open { display:block; }
+  .pop:before { content:""; position:absolute; top:-6px; left:50%; margin-left:-6px; width:12px; height:12px; background:var(--pop);
+                transform:rotate(45deg); box-shadow:-1px -1px 0 var(--popborder); }
+  .pop .k { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
+  .pop h3 { margin:3px 0 6px; font-size:14px; }
+  .pop p { margin:0; color:var(--muted); } .pop p b { color:var(--text); }
+  .pop a { color:var(--link); text-decoration:none; } .pop a:hover { text-decoration:underline; }
+  .pop code { font:11.5px ui-monospace, Menlo, monospace; background:var(--button); padding:0 3px; border-radius:3px; }
+  .pop .row { display:flex; justify-content:space-between; align-items:center; margin-top:12px; }
+  .pop .row span { color:var(--faint); font-size:11.5px; }
+  .pop button { font:inherit; font-weight:600; border:0; border-radius:6px; padding:3px 12px; background:var(--accent); color:#fff; cursor:pointer; }
+
+  /* iPhone */
+  .phone { width:390px; height:780px; border-radius:48px; background:var(--phonebg); color:var(--text); position:relative; overflow:hidden;
+           box-shadow:0 0 0 10px #1c1c1e, 0 20px 50px #0005; }
+  .phone .status { height:50px; }
+  .phone .tb { display:flex; justify-content:space-between; padding:0 20px; font-size:17px; color:var(--link); }
+  .phone .title { font-size:34px; font-weight:800; padding:4px 20px; }
+  .phone .empty { text-align:center; padding:70px 40px 24px; }
+  .phone .h1 { font-size:26px; font-weight:700; margin-top:24px; }
+  .phone .h2 { font-size:20px; color:var(--muted); }
+  .phone .sub { font-size:14px; color:var(--faint); line-height:1.6; margin-top:8px; }
+  .phone .tabs { position:absolute; bottom:0; left:0; right:0; height:82px; border-top:1px solid var(--divider); display:flex; justify-content:space-around; padding-top:8px; font-size:10px; color:var(--faint); background:var(--panel); }
+  .phone .tabs .on { color:var(--accent); font-weight:600; }
+  .phone .pop { width:310px; font-size:14px; } .phone .pop h3 { font-size:16px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b style="color:inherit">Did you know? — mockup</b>
+  <button id="theme">Dark / light</button>
+  <button id="reshuffle">Restart Polly (reshuffle)</button>
+  <span id="state"></span>
+</div>
+<div class="note">
+  Shown only on the “Polly is quiet” screen. The tips are shuffled at every start and begin at a random tip;
+  every 5 seconds the next one scrolls up into view, looping around. Click a tip for its explanation; while that
+  popup is open the scroller waits, and the 5 seconds start again when it closes.
+</div>
+<div class="stage">
+  <div>
+    <div class="label">macOS · menu bar panel</div>
+    <div class="panel t">
+      <div class="hero">
+        <div class="mascot" style="width:96px;height:96px"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNDggMjQ4IiB3aWR0aD0iMjQ4IiBoZWlnaHQ9IjI0OCI+CjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI0IDE4KSI+CjxwYXRoIGQ9Ik05MCAxNDYgTDcyIDE5MiBROTAgMTkwIDEwMiAxNTggWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTAyIDE1MCBMOTYgMTk2IFExMTIgMTg2IDExMiAxNTYgWiIgZmlsbD0iIzMzNzhGMCI+PC9wYXRoPgo8ZWxsaXBzZSBjeD0iMTA0IiBjeT0iMTIwIiByeD0iMzMiIHJ5PSI0NCIgZmlsbD0iIzNEOEJGRiI+PC9lbGxpcHNlPgo8ZWxsaXBzZSBjeD0iMTE3IiBjeT0iMTI0IiByeD0iMjAiIHJ5PSIzNSIgZmlsbD0iI0ZGRDE2NiI+PC9lbGxpcHNlPgo8cGF0aCBkPSJNNzUgMTAyIFE2OCAxNDIgOTggMTYyIFExMDQgMTI4IDk1IDEwNCBRODYgOTUgNzUgMTAyIFoiIGZpbGw9IiMyNTYzQzkiPjwvcGF0aD4KPHJlY3QgeD0iNDAiIHk9IjE1OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSI5IiByeD0iNC41IiBmaWxsPSIjQzk4QjVBIj48L3JlY3Q+CjxyZWN0IHg9IjEwNCIgeT0iMTUyIiB3aWR0aD0iOCIgaGVpZ2h0PSIxNCIgcng9IjQiIGZpbGw9IiNGRjlGMUMiPjwvcmVjdD4KPHJlY3QgeD0iMTE3IiB5PSIxNTIiIHdpZHRoPSI4IiBoZWlnaHQ9IjE0IiByeD0iNCIgZmlsbD0iI0ZGOUYxQyI+PC9yZWN0Pgo8cGF0aCBkPSJNMTA2IDUyIFE5OCAzNiAxMDQgMjQgUTExNCAzNiAxMTMgNTIgWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTE0IDUwIFExMTYgMzIgMTI1IDI1IFExMjkgNDAgMTIxIDUyIFoiIGZpbGw9IiMzRDhCRkYiPjwvcGF0aD4KPGNpcmNsZSBjeD0iMTE4IiBjeT0iNzYiIHI9IjMwIiBmaWxsPSIjM0Q4QkZGIj48L2NpcmNsZT4KPHBhdGggZD0iTTE0MSA2MCBRMTYwIDU4IDE2NSA3NyBRMTY2IDkyIDE1NyA5NyBRMTU2IDgyIDE0MyA4MiBaIiBmaWxsPSIjRkY5RjFDIj48L3BhdGg+CjxwYXRoIGQ9Ik0xNDIgODQgUTE1NCA4MiAxNTYgOTUgUTE0NyA5OSAxNDEgOTIgWiIgZmlsbD0iI0UwNzgwMCI+PC9wYXRoPgo8Y2lyY2xlIGN4PSIxMjgiIGN5PSI3MiIgcj0iMTIiIGZpbGw9IiNFRUY0RkYiPjwvY2lyY2xlPgo8Y2lyY2xlIGN4PSIxMzEiIGN5PSI3MiIgcj0iNiIgZmlsbD0iIzE0MjEzRCI+PC9jaXJjbGU+CjxjaXJjbGUgY3g9IjEzMy4yIiBjeT0iNjkuNiIgcj0iMiIgZmlsbD0iI0ZGRkZGRiI+PC9jaXJjbGU+CjwvZz4KPC9zdmc+Cg==" alt=""></div>
+        <div class="headline">Polly is quiet. Go back to sleep.</div>
+        <div class="detail">170 hosts and 714 services are fine. Polly checks again in 46 s.</div>
+        <div class="dyk" data-scroller></div>
+      </div>
+      <div style="border-top:1px solid var(--divider)"></div>
+      <div class="section">Sources</div>
+      <div class="src"><div class="ico"></div><div><b>Production</b><span class="k">Nagios</span><div class="line">170 hosts up · 714 services OK</div></div></div>
+      <div class="src" style="padding-bottom:10px"><div class="ico"></div><div><b>www.webhare.com</b><span class="k">URL</span><div class="line">1 host up · 3 services OK</div></div></div>
+      <div class="footer"><span>Refresh</span><span>Settings…</span><span>Quit</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="label">iPhone · Problems tab</div>
+    <div class="phone t">
+      <div class="status"></div>
+      <div class="tb"><span>2 sources</span><span></span></div>
+      <div class="title">Problems</div>
+      <div class="empty">
+        <div class="mascot" style="width:168px;height:168px"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNDggMjQ4IiB3aWR0aD0iMjQ4IiBoZWlnaHQ9IjI0OCI+CjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI0IDE4KSI+CjxwYXRoIGQ9Ik05MCAxNDYgTDcyIDE5MiBROTAgMTkwIDEwMiAxNTggWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTAyIDE1MCBMOTYgMTk2IFExMTIgMTg2IDExMiAxNTYgWiIgZmlsbD0iIzMzNzhGMCI+PC9wYXRoPgo8ZWxsaXBzZSBjeD0iMTA0IiBjeT0iMTIwIiByeD0iMzMiIHJ5PSI0NCIgZmlsbD0iIzNEOEJGRiI+PC9lbGxpcHNlPgo8ZWxsaXBzZSBjeD0iMTE3IiBjeT0iMTI0IiByeD0iMjAiIHJ5PSIzNSIgZmlsbD0iI0ZGRDE2NiI+PC9lbGxpcHNlPgo8cGF0aCBkPSJNNzUgMTAyIFE2OCAxNDIgOTggMTYyIFExMDQgMTI4IDk1IDEwNCBRODYgOTUgNzUgMTAyIFoiIGZpbGw9IiMyNTYzQzkiPjwvcGF0aD4KPHJlY3QgeD0iNDAiIHk9IjE1OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSI5IiByeD0iNC41IiBmaWxsPSIjQzk4QjVBIj48L3JlY3Q+CjxyZWN0IHg9IjEwNCIgeT0iMTUyIiB3aWR0aD0iOCIgaGVpZ2h0PSIxNCIgcng9IjQiIGZpbGw9IiNGRjlGMUMiPjwvcmVjdD4KPHJlY3QgeD0iMTE3IiB5PSIxNTIiIHdpZHRoPSI4IiBoZWlnaHQ9IjE0IiByeD0iNCIgZmlsbD0iI0ZGOUYxQyI+PC9yZWN0Pgo8cGF0aCBkPSJNMTA2IDUyIFE5OCAzNiAxMDQgMjQgUTExNCAzNiAxMTMgNTIgWiIgZmlsbD0iIzI1NjNDOSI+PC9wYXRoPgo8cGF0aCBkPSJNMTE0IDUwIFExMTYgMzIgMTI1IDI1IFExMjkgNDAgMTIxIDUyIFoiIGZpbGw9IiMzRDhCRkYiPjwvcGF0aD4KPGNpcmNsZSBjeD0iMTE4IiBjeT0iNzYiIHI9IjMwIiBmaWxsPSIjM0Q4QkZGIj48L2NpcmNsZT4KPHBhdGggZD0iTTE0MSA2MCBRMTYwIDU4IDE2NSA3NyBRMTY2IDkyIDE1NyA5NyBRMTU2IDgyIDE0MyA4MiBaIiBmaWxsPSIjRkY5RjFDIj48L3BhdGg+CjxwYXRoIGQ9Ik0xNDIgODQgUTE1NCA4MiAxNTYgOTUgUTE0NyA5OSAxNDEgOTIgWiIgZmlsbD0iI0UwNzgwMCI+PC9wYXRoPgo8Y2lyY2xlIGN4PSIxMjgiIGN5PSI3MiIgcj0iMTIiIGZpbGw9IiNFRUY0RkYiPjwvY2lyY2xlPgo8Y2lyY2xlIGN4PSIxMzEiIGN5PSI3MiIgcj0iNiIgZmlsbD0iIzE0MjEzRCI+PC9jaXJjbGU+CjxjaXJjbGUgY3g9IjEzMy4yIiBjeT0iNjkuNiIgcj0iMiIgZmlsbD0iI0ZGRkZGRiI+PC9jaXJjbGU+CjwvZz4KPC9zdmc+Cg==" alt=""></div>
+        <div class="h1">Polly is quiet.</div>
+        <div class="h2">Go back to sleep.</div>
+        <div class="sub">171 hosts and 717 services are fine.<br>Polly checks again in 46 s.</div>
+        <div class="dyk" data-scroller></div>
+      </div>
+      <div class="tabs"><span class="on">● Problems</span><span>● Sources</span><span>● Settings</span></div>
+    </div>
+  </div>
+</div>
+<script>
+const ALL_TIPS = [
+  {
+    "title": "Polly has an MCP server.",
+    "platforms": [
+      "macos"
+    ],
+    "description": "AI assistants such as **Claude Code** can ask Polly what is down and read the checks of a host. Turn it on in **Settings → MCP**, which also shows the command to add Polly to Claude Code. Assistants can only read: they can't acknowledge, schedule downtime or change settings."
+  },
+  {
+    "title": "You can pause a source.",
+    "description": "Doing maintenance? **Pause** a source and Polly stops checking it until you resume it. Unlike switching it off, it stays in the list, and the menu bar icon shows how many sources are paused so you don't forget them."
+  },
+  {
+    "title": "A script can feed Polly.",
+    "platforms": [
+      "macos"
+    ],
+    "description": "On a Mac a feed can be a JSON file: add a **Feed** source and choose the file with **Browse…**. When the file stops changing, Polly warns you that whatever writes it may have stopped. See the [feed format](https://github.com/WebHare/polly/blob/main/doc/feed-format.md)."
+  },
+  {
+    "title": "Polly can watch a website by itself.",
+    "description": "Add a **URL** source and Polly checks that the name resolves, that the page answers and that its certificate stays valid for at least 14 more days. No monitoring server needed."
+  },
+  {
+    "title": "Polly can show your tickets too.",
+    "description": "A **feed** lists anything that needs attention, such as SLA tickets or merge requests, next to your Nagios problems. Any server can publish one: see the [feed format](https://github.com/WebHare/polly/blob/main/doc/feed-format.md)."
+  },
+  {
+    "title": "You can paste a link with the password in it.",
+    "description": "Paste `https://user:password@host/` in the URL field and Polly moves the username and password to their own fields. For Nagios you can paste any link to its web interface: Polly keeps just the base."
+  },
+  {
+    "title": "You can duplicate a source.",
+    "description": "Use **Duplicate…** in a source's context menu to add a similar one without typing everything again. On iPhone and iPad you can also swipe right."
+  },
+  {
+    "title": "Every source can have its own check interval.",
+    "description": "Under **Poll every** in a source's settings, choose anything from every **5 seconds** for a busy server to every **15 minutes** for a slow feed."
+  },
+  {
+    "title": "You can ignore a single host.",
+    "description": "One noisy host? Choose **Ignore host** in the context menu of its problem, or use **Settings → Ignored Hosts**. Its problems disappear from the list and the notifications; the rest of its source stays watched."
+  },
+  {
+    "title": "A host that is down is just one problem.",
+    "description": "When a host goes down, its services fail with it. Polly lists the host once instead of burying the rest under a dozen service problems. You can change this with **Hide services on hosts that are down**."
+  },
+  {
+    "title": "Your sources sync to your other devices.",
+    "description": "Sources you add on your Mac show up on your iPhone and iPad through **iCloud**, and the other way round. Pausing and notifications stay per device, so pausing on the Mac doesn't silence your phone."
+  },
+  {
+    "title": "Polly can put a whole host in downtime.",
+    "description": "Open a Nagios problem and choose **Schedule downtime…**. Presets such as **until 09:00 tomorrow** fill in the end, **Applies to** can include all services on the host, and Polly can acknowledge the problem in the same go."
+  },
+  {
+    "title": "You can switch off Nagios' notifications.",
+    "platforms": [
+      "macos"
+    ],
+    "description": "Click a source in the menu bar panel for **Nagios notifications for everyone**. It switches off the notifications Nagios sends to *all* its contacts, so every source line warns you while they're off."
+  },
+  {
+    "title": "Notifications are per source.",
+    "description": "Click the **bell** next to a source to get notified when its problems appear, change or recover. Polly bundles them into one notification per source, and stays silent about acknowledged problems and downtime."
+  },
+  {
+    "title": "Web apps can have an Add to Polly button.",
+    "description": "A button on a web page can open Polly's add form, filled in. Polly never adds a source by itself, and a link never holds a password. See [Add to Polly links](https://github.com/WebHare/polly/blob/main/doc/add-to-polly.md)."
+  },
+  {
+    "title": "Polly can hang on the wall.",
+    "description": "The **Polly web dashboard** shows the same overview in a browser, for a TV or a tablet. It is read-only and runs on macOS or Linux. See the [README](https://github.com/WebHare/polly#web-dashboard)."
+  },
+  {
+    "title": "polly.yaml is plain text.",
+    "description": "Polly keeps its sources and settings in **polly.yaml**. You can edit it while Polly isn't running, for example to put your sources in a different order."
+  },
+  {
+    "title": "Polly talks to your servers directly.",
+    "description": "Polly checks every source straight from your device. Nothing goes through a Polly server."
+  }
+];
+
+function md(s) {
+  s = s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  return s.replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+          .replace(/\*([^*]+)\*/g, '<i>$1</i>')
+          .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+}
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+const scrollers = [];
+function start() {
+  scrollers.forEach(s => s.stop());
+  scrollers.length = 0;
+  document.querySelectorAll('[data-scroller]').forEach(el => {
+    const platform = el.closest('.phone') ? 'ios' : 'macos';
+    const tips = shuffle(ALL_TIPS.filter(t => !t.platforms || t.platforms.includes(platform)));
+    scrollers.push(makeScroller(el, tips, Math.floor(Math.random() * tips.length)));
+  });
+}
+
+function makeScroller(el, tips, index) {
+  el.innerHTML = '<span class="lead">Did you know?</span><div class="win"><div class="reel"></div></div><div class="pop"></div>';
+  const reel = el.querySelector('.reel'), pop = el.querySelector('.pop');
+  let timer = null, open = false;
+  const render = () => {
+    // The current tip and the next one; after the slide we jump back without animation.
+    reel.innerHTML = [tips[index], tips[(index + 1) % tips.length]].map(t => `<div class="item">${md(t.title)}</div>`).join('');
+    reel.classList.add('jump'); reel.style.transform = 'translateY(0)'; reel.offsetHeight; reel.classList.remove('jump');
+  };
+  const advance = () => {
+    if (open) return;  // never scroll while the explanation is open
+    reel.style.transform = 'translateY(-1.45em)';
+    setTimeout(() => { index = (index + 1) % tips.length; render(); }, 470);
+  };
+  const schedule = () => { clearInterval(timer); timer = setInterval(advance, 5000); };
+  const show = () => {
+    const t = tips[index];
+    pop.innerHTML = `<div class="k">Did you know?</div><h3>${md(t.title)}</h3><p>${md(t.description)}</p>
+      <div class="row"><span>Tip ${index + 1} of ${tips.length}</span><button>OK</button></div>`;
+    pop.style.left = `calc(50% - ${pop.offsetWidth / 2 || 150}px)`; pop.style.top = 'calc(100% + 8px)';
+    pop.classList.add('open'); open = true; clearInterval(timer); status();
+    pop.style.left = `calc(50% - ${pop.offsetWidth / 2}px)`;
+  };
+  const hide = () => { if (!open) return; pop.classList.remove('open'); open = false; schedule(); status(); };
+  el.addEventListener('click', e => { if (pop.contains(e.target)) { if (e.target.tagName === 'BUTTON') hide(); return; } open ? hide() : show(); });
+  const outside = e => { if (!el.contains(e.target)) hide(); };
+  document.addEventListener('mousedown', outside);
+  const esc = e => { if (e.key === 'Escape') hide(); };
+  document.addEventListener('keydown', esc);
+  render(); schedule();
+  return { stop() { clearInterval(timer); document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', esc); }, get open() { return open; } };
+}
+function status() { document.getElementById('state').textContent = scrollers.some(s => s.open) ? 'Popup open: scroller waits' : ''; }
+
+document.getElementById('theme').onclick = () => document.body.classList.toggle('dark');
+document.getElementById('reshuffle').onclick = start;
+start();
+</script>
+</body>
+</html>

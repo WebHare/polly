@@ -54,6 +54,19 @@ public final class MonitorModel {
     public private(set) var lastPollCompletedAt: Date?
     /// Changes of a monitoring system's own notifications that were sent but may not show in its status yet.
     public private(set) var notificationRequests: [UUID: NotificationRequest] = [:]
+    /// Every check per source, only while the overview's All filter is shown (`setShowingAll(_:)`).
+    public private(set) var allHosts: [UUID: AllHostsState] = [:]
+    public private(set) var showingAll = false
+
+    public enum RecheckState: Equatable, Sendable {
+        /// The request is on its way.
+        case sending
+        /// The monitoring system accepted it; the source is refreshed once the check had time to run.
+        case accepted
+    }
+
+    /// Rechecks in progress, by `ProblemEntry.id`.
+    public private(set) var rechecks: [String: RecheckState] = [:]
     /// A server whose edit form the server list should open ("Edit server…" on the Unreachable screen).
     /// The server list clears it once the form is open.
     public var editRequest: UUID?
@@ -164,6 +177,7 @@ public final class MonitorModel {
         lastAttempts = lastAttempts.filter { shown.contains($0.key) }
         lastSuccesses = lastSuccesses.filter { shown.contains($0.key) }
         notificationRequests = notificationRequests.filter { active.contains($0.key) }
+        allHosts = allHosts.filter { active.contains($0.key) }
         updatePollLoops()
         // Every change to the sources goes through here; share it.
         syncWithCloud()
@@ -295,6 +309,65 @@ public final class MonitorModel {
         try await backend(for: server).setNotificationsEnabled(enabled)
         notificationRequests[server.id] = NotificationRequest(enabled: enabled, at: .now)
         await refresh(server)
+    }
+
+    /// Turns on or off fetching every check of every source, for the All filter. On fetches them right away, and again
+    /// with every refresh until it is turned off; off forgets them.
+    public func setShowingAll(_ show: Bool) async {
+        guard show != showingAll else { return }
+        showingAll = show
+        allHosts = [:]
+        guard show else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for server in servers where server.isActive {
+                group.addTask { await self.loadAllHosts(server) }
+            }
+        }
+    }
+
+    private func loadAllHosts(_ server: NagiosServer) async {
+        guard showingAll else { return }
+        let backend: any MonitorBackend
+        do {
+            backend = try self.backend(for: server)
+        } catch {
+            allHosts[server.id] = .failed(error.localizedDescription)
+            return
+        }
+        guard backend.capabilities.contains(.allChecks) else {
+            allHosts[server.id] = .problemsOnly
+            return
+        }
+        if allHosts[server.id] == nil { allHosts[server.id] = .loading }
+        let result: AllHostsState
+        do {
+            result = .ok(try await backend.fetchAllHosts())
+        } catch {
+            result = .failed(error.localizedDescription)
+        }
+        // All may have been closed, or the source paused or removed, while the request was in flight.
+        guard showingAll, !Task.isCancelled, activeServer(server.id) != nil else { return }
+        allHosts[server.id] = result
+    }
+
+    /// Asks the monitoring system to run a check now. Sent once; the source is refreshed a few seconds later, when the
+    /// check has had time to run.
+    public func recheck(_ entry: ProblemEntry) async throws {
+        rechecks[entry.id] = .sending
+        do {
+            try await backend(for: entry.server).recheck(entry.problem)
+        } catch {
+            rechecks[entry.id] = nil
+            throw error
+        }
+        rechecks[entry.id] = .accepted
+        let id = entry.server.id
+        Task { [weak self] in
+            try? await self?.sleep(.seconds(5))
+            guard let self else { return }
+            if let current = self.activeServer(id) { await self.refresh(current) }
+            if self.rechecks[entry.id] == .accepted { self.rechecks[entry.id] = nil }
+        }
     }
 
     /// The backend for a server, with its password. Used by the UI for links and commands.
@@ -496,6 +569,7 @@ public final class MonitorModel {
                                                  hideServicesOnDownHosts: hideServicesOnDownHosts)
         baselines[server.id] = status.problems
         if current.notifications, !changes.isEmpty { onProblemChanges?(current, changes) }
+        if showingAll { await loadAllHosts(current) }
     }
 
     private func activeServer(_ id: UUID) -> NagiosServer? {

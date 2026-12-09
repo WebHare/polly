@@ -35,6 +35,9 @@ struct PollyTheme {
     var selection: Color { Color.pollyBlue.opacity(dark ? 0.22 : 0.16) }
     var link: Color { pick(Color(hex: 0x7FB1FF), Color(hex: 0x2563C9)) }
     var chipSelected: Color { pick(.pollyBlue, .pollyAccent) }
+    /// The selected filter chip: navy on paper, paper on night.
+    var chipActive: Color { pick(Color(hex: 0xEEF2FA), .pollyNavy) }
+    var chipActiveText: Color { pick(.pollyNavy, .white) }
     var chipSelectedText: Color { pick(.pollyNavy, .white) }
 
     // Settings window
@@ -251,7 +254,7 @@ struct PollyMascot: View {
     var body: some View {
         let scale = size / 248
         let radius = (size * 0.225).rounded()
-        Image(assetName)
+        Image(Self.assetName(mood))
             .resizable()
             .frame(width: size, height: size)
             .overlay {
@@ -273,7 +276,7 @@ struct PollyMascot: View {
             .accessibilityHidden(true)
     }
 
-    private var assetName: String {
+    static func assetName(_ mood: MonitorSummary.Mood) -> String {
         switch mood {
         case .ok: "MascotOk"
         case .warning: "MascotWarning"
@@ -289,6 +292,26 @@ struct PollyMascot: View {
         case .critical: [Color(hex: 0x6E1D33), Color(hex: 0x38101C)]
         case .unreachable: [Color(hex: 0x3B4160), Color(hex: 0x20243A)]
         }
+    }
+}
+
+/// Polly as a faint drawing behind a list, in the corner: shows the mood without taking room. Doesn't scroll with the
+/// list and can't be clicked.
+struct PollyWatermark: View {
+    let mood: MonitorSummary.Mood
+    var size: CGFloat = 150
+    /// Fainter still, for when it is drawn over the list's cards (iPhone) instead of behind its rows.
+    var overContent = false
+    @Environment(\.pollyTheme) private var theme
+
+    var body: some View {
+        Image(PollyMascot.assetName(mood))
+            .resizable()
+            .frame(width: size, height: size)
+            .opacity(overContent ? (theme.dark ? 0.12 : 0.09) : (theme.dark ? 0.16 : 0.12))
+            .offset(x: size * 0.1, y: size * 0.12)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
