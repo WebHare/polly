@@ -578,7 +578,7 @@ The certificates and profiles expire after a year and have to be renewed by hand
 
 ## Versions, changelog and distribution
 
-`project.yml` owns `MARKETING_VERSION` (currently 0.2.0) and `CURRENT_PROJECT_VERSION` (2).
+`project.yml` owns `MARKETING_VERSION` (currently 0.4.0) and `CURRENT_PROJECT_VERSION` (4).
 Both platforms read those values from the built Info.plist. Bump both before each release, move the
 `CHANGELOG.md` entries from `[Unreleased]` into a dated section for that version, then regenerate and commit
 the Xcode project. Release builds hide unreleased notes; Debug builds include them.
