@@ -230,7 +230,7 @@ sources that are not paused.
     sources are paused.
     - Why: nothing checked is not the same as nothing wrong; it must never look like "all is well".
   - **All quiet** with the number of hosts and services that are fine and when Polly checks again ("in 46 s":
-    the first source that is due).
+    the first source that is due), and a "Did you know?" tip (see [Did you know?](#did-you-know)).
   - **Empty** without sources, with **Add source…**; when every source is disabled, how to turn one on, with
     **Settings…** on macOS.
 - A source that can't be reached counts as unreachable in the mood, even when other sources are fine.
@@ -290,7 +290,8 @@ sources that are not paused.
 - The Settings window has a sidebar with Sources, Alerts, Team, Account and About Polly.
   - **Sources**: the source list (switch, bell, edit, duplicate, refresh, delete), the Add button and the advanced
     settings (see [Settings and storage](#settings-and-storage)).
-  - **About Polly**: version and build number and **What's New**.
+  - **About Polly**: version and build number, **What's New** and every "Did you know?" tip with its
+    explanation.
 
 ## iPhone and iPad
 
@@ -302,9 +303,33 @@ sources that are not paused.
     - When the source no longer reports the problem, the detail says "Problem resolved".
 - **Sources** lists the sources with their state, switch and bell; add, edit, duplicate, refresh and delete them
   there.
-- **Settings** has the password storage and debug log settings, the version and build number, and **What's New**.
+- **Settings** has the password storage and debug log settings, the version and build number, **What's New** and
+  **Did You Know?**, which lists every tip with its explanation.
 - Polly only polls while the app is in the foreground.
   - It refreshes immediately when it becomes active again, without waiting for the polling interval.
+
+## Did you know?
+
+- The All quiet screen shows "Did you know?" with one short tip below it, such as "Polly has an MCP server.", on
+  macOS, iPhone and iPad.
+  - Only on the All quiet screen: never next to problems, an unreachable source or the other empty screens.
+    - Why: tips are for when there's nothing to do; they must never distract from a problem.
+  - The tip is centered in the room between the text and the bottom of the screen (macOS: of the panel).
+  - The tips are shuffled every time Polly starts, and it begins at a random one, so each start shows other tips.
+  - Every 5 seconds the next tip scrolls up into view, looping around after the last.
+    - It doesn't move while the explanation is open or while the pointer rests on the tip; the 5 seconds start
+      again when either ends.
+    - With Reduce Motion on, the tips fade instead of scrolling.
+- Clicking (tapping) the tip opens its explanation in a popover, above the tip on iPhone.
+  - The explanation may use bold, italic, code and links.
+  - "Tip 3 of 15" with ← and → (or the arrow keys on a Mac) steps through the other tips, looping around; the tip
+    on the screen follows, so after closing the last one read stays.
+  - **OK**, Escape or clicking outside closes it.
+- About Polly lists every tip of the platform with its explanation, in a fixed order.
+- A tip can be limited to macOS or iOS (the MCP server, feed files and the Nagios notification switch are
+  Mac-only); each platform only shows its own and the shared tips.
+- Tips only describe features that work: nothing that is tagged PLACEHOLDER or PROTOTYPE.
+- Each title is one sentence that fits on one line of an iPhone screen, ending with a period.
 
 ## Problem detail
 

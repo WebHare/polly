@@ -21,6 +21,9 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 - macOS: an MCP server, so AI assistants such as Claude Code can ask Polly which servers are down and read the
   checks of a host and their full output. Off by default: turn it on in Settings → MCP, which also shows the
   token and the command that adds Polly to Claude Code. It listens on this Mac only and can only read.
+- "Did you know?" tips on the All quiet screen of the Mac panel and the iPhone and iPad Problems tab: a new
+  tip every 5 seconds, in a different order at every start. Click one for its explanation, and use ← and → to
+  read the others. About Polly (Mac) and Settings → Did You Know? (iPhone and iPad) list them all.
 
 ### Changed
 

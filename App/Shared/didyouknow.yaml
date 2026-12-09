@@ -24,7 +24,7 @@ tips:
   - title: A script can feed Polly.
     platforms: [macos]
     description: >-
-      On a Mac a feed can be a JSON file: add a **Feed** source and choose the file with **Browse…**. When
+      On a Mac a feed can be a JSON file: add a **Feed** source and choose the file with **Browse…**; when
       the file stops changing, Polly warns you that whatever writes it may have stopped. See the
       [feed format](https://github.com/WebHare/polly/blob/main/doc/feed-format.md).
 
@@ -46,7 +46,7 @@ tips:
 
   - title: You can duplicate a source.
     description: >-
-      Use **Duplicate…** in a source's context menu to add a similar one without typing everything again. On
+      **Duplicate…** in a source's context menu adds a similar one without typing everything again. On
       iPhone and iPad you can also swipe right.
 
   - title: Every source can have its own check interval.
@@ -73,9 +73,9 @@ tips:
 
   - title: Polly can put a whole host in downtime.
     description: >-
-      Open a Nagios problem and choose **Schedule downtime…**. Presets such as **until 09:00 tomorrow** fill
-      in the end, **Applies to** can include all services on the host, and Polly can acknowledge the problem
-      in the same go.
+      In a Nagios problem, **Schedule downtime…** has presets such as **until 09:00 tomorrow** for the
+      end. **Applies to** can include all services on the host, and Polly can acknowledge the problem in the
+      same go.
 
   - title: You can switch off Nagios' notifications.
     platforms: [macos]

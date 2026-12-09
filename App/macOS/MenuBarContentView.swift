@@ -302,9 +302,15 @@ private struct PopoverContent: View {
                 }
                 .padding(.top, 6)
             }
+            // Only when all is quiet; centered in the room the panel has left below the text.
+            if summary.screen == .ok {
+                DidYouKnowTicker()
+                    .padding(.top, 14)
+                    .frame(maxHeight: .infinity)
+            }
         }
         .multilineTextAlignment(.center)
-        .padding(EdgeInsets(top: 22, leading: 28, bottom: 18, trailing: 28))
+        .padding(EdgeInsets(top: 22, leading: 28, bottom: summary.screen == .ok ? 22 : 18, trailing: 28))
     }
 
     @ViewBuilder private func heroDetail(_ summary: MonitorSummary) -> some View {
