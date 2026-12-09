@@ -28,6 +28,7 @@ When a real server turns out to behave differently from this document, update th
 |---|---|---|
 | Connection test | `GET statusjson.cgi?query=programstatus` | JSON |
 | Status | `GET statusjson.cgi?query=hostcount`, `servicecount`, `servicelist`, `hostlist` and `programstatus`, in parallel | JSON |
+| One host with all its checks (MCP `get_host`) | `GET statusjson.cgi?query=host&hostname=…` and `servicelist&hostname=…&details=true` | JSON |
 | Check page | `GET extinfo.cgi?type=2&host=…&service=…`, or `type=1&host=…` for a host | HTML, opened in the browser |
 | Related link | the same `extinfo.cgi` page, read by Polly | HTML |
 | Command form | `GET cmd.cgi?cmd_typ=33\|34\|55\|56\|86&host=…[&service=…]`, or `cmd_typ=11\|12` without host | HTML form (+ CSRF cookie on 4.5.12+) |
@@ -207,6 +208,21 @@ statusjson.cgi?query=hostlist&hoststatus=down%20unreachable&details=true
   `problem_has_been_acknowledged`, `scheduled_downtime_depth`).
 - Host `status` bits: pending `1`, up `2`, down `4`, unreachable `8`. Down and unreachable become a critical host
   problem; the service problems on that host are then not shown (that is Polly's choice, not Nagios').
+
+### query=host and servicelist with hostname (one host, all its checks)
+
+```
+statusjson.cgi?query=host&hostname=web01
+statusjson.cgi?query=servicelist&hostname=web01&details=true
+```
+
+- Only asked for by the MCP tool `get_host` (and `get_check` for a check that isn't a problem), as polling
+  fetches problems only.
+- `query=host` answers `{"host": {...}}` with the same fields as a `hostlist` entry, for any state.
+- `servicelist` with `hostname` and without `servicestatus` lists every service on the host, OK and pending
+  included. Service `status` bits: pending `1`, ok `2`, warning `4`, unknown `8`, critical `16`.
+- An unknown host is `type_code` 6 (Option Value Invalid) with the message "The host '…' could not be found.";
+  Polly passes that message on.
 
 ## extinfo.cgi (check page and related link)
 

@@ -20,6 +20,9 @@ through TestFlight and the App Store, which also deliver its updates.
   the Nagios server's own notifications on or off for everyone.
 - Local notifications per source when problems appear, change or recover. Off by default: turn them on with
   the bell next to the source.
+- **MCP** (macOS): let AI assistants such as Claude Code ask Polly what is down and read the checks of a host,
+  through an MCP server on this Mac. Off by default; Settings → MCP turns it on and shows the command for Claude
+  Code. Assistants can only read.
 - **About Polly** (macOS) and **Settings** (iOS) show the version and what's new.
 - Parts of the design that are drawn but don't work yet carry an orange PLACEHOLDER or PROTOTYPE tag, such as
   recheck and most of the Alerts pane.

@@ -31,6 +31,11 @@ public struct PollySettings: Equatable, Sendable {
     /// Share the sources (not pause or the bell) with this user's other devices through iCloud, and keep keychain
     /// passwords in iCloud Keychain.
     public var syncWithICloud = true
+    /// macOS: answer AI assistants over MCP on `http://127.0.0.1:<mcpPort>/mcp`.
+    public var mcpEnabled = false
+    public var mcpPort = MCPSetup.defaultPort
+    /// The MCP token, only when `passwordStorage == .file`; otherwise it is in the keychain.
+    public var mcpToken: String?
     public var servers: [Server] = []
 
     public init(passwordStorage: PasswordStorage = .keychain, showDockIcon: Bool = false, debugLog: Bool = false,
@@ -89,6 +94,14 @@ public enum SettingsFile {
         settings.debugLog = raw.debugLog ?? false
         settings.hideServicesOnDownHosts = raw.hideServicesOnDownHosts ?? true
         settings.syncWithICloud = raw.syncWithICloud ?? true
+        settings.mcpEnabled = raw.mcpEnabled ?? false
+        if let port = raw.mcpPort {
+            guard (1...65535).contains(port) else {
+                throw SettingsFileError(message: "polly.yaml: mcpPort must be a port number from 1 to 65535, not \(port)")
+            }
+            settings.mcpPort = port
+        }
+        settings.mcpToken = raw.mcpToken.flatMap { $0.isEmpty ? nil : $0 }
         if raw.sources != nil, raw.servers != nil {
             throw SettingsFileError(message: "polly.yaml: has both 'sources' and the old 'servers'; merge them into 'sources'")
         }
@@ -178,6 +191,9 @@ public enum SettingsFile {
         var debugLog: Bool?
         var hideServicesOnDownHosts: Bool?
         var syncWithICloud: Bool?
+        var mcpEnabled: Bool?
+        var mcpPort: Int?
+        var mcpToken: String?
         var sources: [RawServer]?
         /// The old name of `sources`; read once and rewritten as `sources`.
         var servers: [RawServer]?
@@ -220,8 +236,16 @@ public enum SettingsFile {
             # Keychain. Pausing a source and its notifications stay on this device.
             syncWithICloud: \(settings.syncWithICloud)
 
+            # macOS only: let AI assistants such as Claude Code read Polly's status over MCP, on
+            # http://127.0.0.1:<mcpPort>/mcp with a token. See the MCP pane in Settings.
+            mcpEnabled: \(settings.mcpEnabled)
+            mcpPort: \(settings.mcpPort)
 
             """
+        if let token = settings.mcpToken {
+            out += "# The MCP token (only here when passwords are stored in this file).\nmcpToken: \(scalar(token))\n"
+        }
+        out += "\n\n"
 
         if settings.servers.isEmpty {
             out += "sources: []\n"

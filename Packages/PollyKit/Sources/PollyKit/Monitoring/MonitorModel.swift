@@ -39,6 +39,9 @@ public final class MonitorModel {
     public private(set) var debugLog = false
     public private(set) var hideServicesOnDownHosts = true
     public private(set) var syncWithICloud = true
+    /// macOS: answer AI assistants over MCP (see `MCPService`).
+    public private(set) var mcpEnabled = false
+    public private(set) var mcpPort = MCPSetup.defaultPort
     /// Why the last sync with iCloud failed; nil when it worked or isn't on.
     public private(set) var syncError: String?
     /// When each source is checked next; a source has none while it is being checked or polling isn't running.
@@ -150,6 +153,8 @@ public final class MonitorModel {
         debugLog = store.debugLog
         hideServicesOnDownHosts = store.hideServicesOnDownHosts
         syncWithICloud = store.syncWithICloud
+        mcpEnabled = store.mcpEnabled
+        mcpPort = store.mcpPort
         // Drop status of removed, disabled and paused servers so they don't count towards the overall state.
         // A paused server keeps the time of its last answer, which its detail still shows.
         let active = Set(servers.filter(\.isActive).map(\.id))
@@ -250,6 +255,11 @@ public final class MonitorModel {
     public func setDebugLog(_ enabled: Bool) throws {
         defer { reload() }
         try store.setDebugLog(enabled)
+    }
+
+    public func setMCPEnabled(_ enabled: Bool) throws {
+        defer { reload() }
+        try store.setMCPEnabled(enabled)
     }
 
     public func setHideServicesOnDownHosts(_ hide: Bool) throws {
@@ -490,5 +500,12 @@ public final class MonitorModel {
 
     private func activeServer(_ id: UUID) -> NagiosServer? {
         servers.first { $0.id == id && $0.isActive }
+    }
+}
+
+extension MonitorModel: MCPStatusSource {
+    /// Every source password and the MCP token, to keep them out of what an assistant receives.
+    public func mcpSecrets() -> [String] {
+        servers.compactMap { try? store.password(for: $0.id) } + [try? store.mcpToken()].compactMap { $0 }
     }
 }

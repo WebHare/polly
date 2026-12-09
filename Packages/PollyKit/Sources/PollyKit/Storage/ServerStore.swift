@@ -106,6 +106,37 @@ public final class ServerStore: @unchecked Sendable {
 
     public var syncWithICloud: Bool { read(\.syncWithICloud) }
 
+    // MARK: - MCP
+
+    /// Where the MCP token is kept in the credential store. Never synchronizable: it belongs to this Mac.
+    public static let mcpTokenID = UUID(uuidString: "6D637070-6F6C-6C79-0000-746F6B656E00")!
+
+    public var mcpEnabled: Bool { read(\.mcpEnabled) }
+    public var mcpPort: Int { read(\.mcpPort) }
+
+    /// Turns the MCP server on or off; turning it on the first time creates the token.
+    public func setMCPEnabled(_ enabled: Bool) throws {
+        if enabled, try mcpToken() == nil { _ = try newMCPToken() }
+        try withSettings { $0.mcpEnabled = enabled }
+    }
+
+    /// Stored like the source passwords: in the keychain, or in polly.yaml with `passwordStorage: file`.
+    public func mcpToken() throws -> String? {
+        read(\.passwordStorage) == .file ? read(\.mcpToken) : try credentials.password(for: Self.mcpTokenID)
+    }
+
+    /// Replaces the token; the old one stops working.
+    @discardableResult
+    public func newMCPToken() throws -> String {
+        let token = MCPSetup.makeToken()
+        if read(\.passwordStorage) == .file {
+            try withSettings { $0.mcpToken = token }
+        } else {
+            try credentials.setPassword(token, for: Self.mcpTokenID, synchronizable: false)
+        }
+        return token
+    }
+
     /// Turns syncing on or off, and moves the keychain passwords into or out of iCloud Keychain to match.
     public func setSyncWithICloud(_ sync: Bool) throws {
         try withSettings { $0.syncWithICloud = sync }
@@ -128,23 +159,29 @@ public final class ServerStore: @unchecked Sendable {
         case .file:
             // Read everything first so a keychain failure leaves nothing half-migrated.
             let passwords = try Dictionary(uniqueKeysWithValues: ids.map { ($0, try credentials.password(for: $0)) })
+            let token = try credentials.password(for: Self.mcpTokenID)
             try withSettings { settings in
                 for index in settings.servers.indices {
                     settings.servers[index].password = passwords[settings.servers[index].server.id] ?? nil
                 }
+                settings.mcpToken = token
                 settings.passwordStorage = .file
             }
-            for id in ids {
+            for id in ids + [Self.mcpTokenID] {
                 try? credentials.setPassword(nil, for: id)
             }
         case .keychain:
             for entry in read(\.servers) {
                 try credentials.setPassword(entry.password, for: entry.server.id, synchronizable: read(\.syncWithICloud))
             }
+            if let token = read(\.mcpToken) {
+                try credentials.setPassword(token, for: Self.mcpTokenID, synchronizable: false)
+            }
             try withSettings { settings in
                 for index in settings.servers.indices {
                     settings.servers[index].password = nil
                 }
+                settings.mcpToken = nil
                 settings.passwordStorage = .keychain
             }
         }

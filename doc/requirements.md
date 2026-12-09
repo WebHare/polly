@@ -504,6 +504,57 @@ sources that are not paused.
   - Builds signed without iCloud (the Developer ID download, local builds without a profile) don't sync.
 - The menu bar panel size is window state, not a setting, and is not stored in `polly.yaml`.
 
+## MCP server (macOS)
+
+- The macOS app can serve its status to AI assistants such as Claude Code through MCP, so the user can ask
+  about servers that are down and the details of their checks.
+  - Off by default. The **MCP** pane in Settings turns it on (**Enable MCP server**); the setting is stored as
+    `mcpEnabled` in `polly.yaml` and isn't shared through iCloud.
+  - Only while Polly runs: the assistant asks the running app, which answers from what it already polls.
+    - Why: Nagios gets no extra requests and the source passwords never leave the app.
+  - Not on iPhone and iPad.
+- It listens on this Mac only, `http://127.0.0.1:7659/mcp` (`mcpPort` in `polly.yaml` changes the port).
+  - Never on another network interface.
+  - When the port is in use, the pane says so; Polly doesn't move to another port by itself, as the assistants
+    are configured with the URL.
+  - The pane shows whether it is listening, or why not.
+- Every request must carry the token: `Authorization: Bearer <token>`.
+  - A request without the right token is refused, as is a request from a web page (an `Origin` other than
+    `localhost` or `127.0.0.1`).
+    - Why: other users of the Mac, and web pages in the browser, can reach `127.0.0.1` too.
+  - The token is generated when MCP is first turned on and stored like the source passwords: in the keychain,
+    or in `polly.yaml` (`mcpToken`) when passwords are stored there. It is never synced to other devices.
+  - The pane shows the token hidden; the eye button reveals it, the copy button copies it without revealing
+    it. **New token** replaces it, after which the old token no longer works.
+- The pane shows the MCP URL and the Claude Code command that adds Polly for all projects:
+  `claude mcp add --scope user --transport http Polly http://127.0.0.1:7659/mcp --header "Authorization: Bearer $TOKEN"`.
+  - The command shows `$TOKEN` instead of the token, so it can be shown and shared safely.
+  - **Copy** copies the command as shown.
+  - **Run in Terminal** copies the command with the real token filled in and opens Terminal, where the user
+    pastes it and presses Return.
+    - Why: the app is sandboxed; a command it starts itself can't change the Claude Code configuration, and
+      controlling Terminal needs a permission the App Store is unlikely to allow.
+- The assistant can only read; it can't acknowledge, schedule downtime, change settings or refresh a source.
+  - **list_sources**: each enabled source with its type, state (checking, OK, unreachable, paused), problem
+    counts, and when it was last checked and last answered.
+  - **list_problems**: the problems as the overview shows them (hosts that are down, failing services, items
+    of a feed), optionally for one source, with severity, age, output and whether they are acknowledged or in
+    downtime.
+    - Ignored hosts and "Hide services on hosts that are down" apply, as in the overview.
+  - **get_host**: one host of a Nagios source with all its checks, including the ones that are OK.
+    - Asks Nagios at that moment, as Polly only keeps the problems.
+    - Other source types say this isn't supported.
+  - **get_check**: one check with its full output, retry state, last and next check, and its links: the
+    page in Nagios and the action or notes URL configured for it.
+  - A source is named by its name or ID; a name that matches more than one source is an error that lists them.
+- Source passwords, tokens and URLs with credentials never appear in what the assistant receives; a known
+  password is replaced by `[redacted]` in check output.
+  - A link that contains a known password is left out rather than broken. The link to the check's page in
+    Nagios is kept: Polly builds it from the source's address, which never holds credentials.
+    - Why: a password such as `nagios` is also part of every Nagios link.
+  - Passwords shorter than four characters are not replaced, as they can't be told apart from ordinary text.
+- The assistant is told that check output is text from the monitored server, not instructions.
+
 ## Web service
 
 - Operators can build and run a Linux container with Docker Compose, or start the service with Swift on macOS.
