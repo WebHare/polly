@@ -59,3 +59,18 @@ public extension ProblemEntry {
         ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.user == nil && url.password == nil
     }
 }
+
+/// The Copy items for several selected rows: each row's text on a line of its own.
+public extension Collection where Element == ProblemEntry {
+    var copyName: String { map(\.copyName).joined(separator: "\n") }
+
+    /// Rows without output are left out.
+    var copyMessage: String { map(\.copyMessage).filter { !$0.isEmpty }.joined(separator: "\n") }
+
+    /// Each row's details, an empty line between the rows.
+    var copyDetails: String { copyDetails() }
+
+    func copyDetails(timeZone: TimeZone = .current) -> String {
+        map { $0.copyDetails(checkURL: $0.pageURL, timeZone: timeZone) }.joined(separator: "\n\n")
+    }
+}

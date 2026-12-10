@@ -8,6 +8,20 @@ import Testing
 
     private func entry(_ problem: ServiceProblem) -> ProblemEntry { ProblemEntry(server: server, problem: problem) }
 
+    @Test func severalRowsGoOnSeparateLines() {
+        let rows = [entry(ServiceProblem(host: "web1", service: "HTTP", severity: .critical, output: "503")),
+                    entry(ServiceProblem(host: "web2", service: "Disk", severity: .warning)),
+                    entry(ServiceProblem(host: "db1", service: "Load", severity: .warning, output: "load 6"))]
+        #expect(rows.copyName == "web1/HTTP\nweb2/Disk\ndb1/Load")
+        // Rows without output have nothing to add.
+        #expect(rows.copyMessage == "503\nload 6")
+        #expect(rows.prefix(2).copyMessage == "503")
+        #expect(Array(rows[1...1]).copyMessage.isEmpty)
+        // The details of each row are several lines; an empty line separates the rows.
+        #expect(rows.copyDetails(timeZone: utc) == rows.map { $0.copyDetails(checkURL: $0.pageURL, timeZone: utc) }
+            .joined(separator: "\n\n"))
+    }
+
     @Test func nameIsHostAndService() {
         #expect(entry(ServiceProblem(host: "web1", service: "HTTP", severity: .critical)).copyName == "web1/HTTP")
         #expect(entry(.host("web1", .down)).copyName == "web1")

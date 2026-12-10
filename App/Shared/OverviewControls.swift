@@ -8,14 +8,29 @@ import UIKit
 #endif
 
 /// The context menu of a problem or check row: Recheck now (when the source can), the Copy items and Ignore host.
+/// On a row that is one of several selected rows, they work on the whole selection; Copy puts each row on a line of
+/// its own. Ignoring asks for confirmation first.
 struct ProblemContextMenu: ViewModifier {
     let entry: ProblemEntry
+    /// The selected rows, in list order, when this row is one of them.
+    var selection: [ProblemEntry] = []
     @Environment(MonitorModel.self) private var monitor
     @State private var failure: (title: String, message: String)?
+    @State private var confirmingIgnore: IgnoreHostsRequest?
 
     func body(content: Content) -> some View {
         content.contextMenu {
-            if entry.server.kind.capabilities.contains(.recheck) {
+            if selection.count > 1 {
+                let targets = selection.filter(monitor.canRecheck)
+                Button("Recheck \(targets.count) selected", systemImage: "arrow.clockwise") {
+                    Task {
+                        let failures = await monitor.recheck(targets)
+                        if !failures.isEmpty { failure = ("Could not recheck", MonitorModel.RecheckFailure.describe(failures)) }
+                    }
+                }
+                .disabled(targets.isEmpty)
+                Divider()
+            } else if entry.server.kind.capabilities.contains(.recheck) {
                 Button(entry.problem.service.isEmpty ? "Recheck host now" : "Recheck now", systemImage: "arrow.clockwise") {
                     Task {
                         do { try await monitor.recheck(entry) }
@@ -25,16 +40,28 @@ struct ProblemContextMenu: ViewModifier {
                 .disabled(monitor.rechecks[entry.id] != nil)
                 Divider()
             }
-            Button("Copy name", systemImage: "doc.on.doc") { copy(entry.copyName) }
-            Button("Copy error message", systemImage: "text.quote") { copy(entry.copyMessage) }
-                .disabled(entry.copyMessage.isEmpty)
-            Button("Copy full details", systemImage: "doc.plaintext") { copy(entry.copyDetails) }
+            let rows = selection.count > 1 ? selection : [entry]
+            let several = rows.count > 1
+            Button(several ? "Copy \(rows.count) names" : "Copy name", systemImage: "doc.on.doc") { copy(rows.copyName) }
+            Button(several ? "Copy error messages" : "Copy error message", systemImage: "text.quote") { copy(rows.copyMessage) }
+                .disabled(rows.copyMessage.isEmpty)
+            Button(several ? "Copy full details of \(rows.count)" : "Copy full details", systemImage: "doc.plaintext") {
+                copy(rows.copyDetails)
+            }
             Divider()
-            Button("Ignore host \(entry.problem.host)", systemImage: "eye.slash") {
-                do { try monitor.setIgnored(true, host: entry.problem.host, for: entry.server.id) }
+            let ignore = IgnoreHostsRequest(entries: rows)
+            Button("\(ignore.menuTitle)…", systemImage: "eye.slash") { confirmingIgnore = ignore }
+        }
+        .alert(confirmingIgnore?.title ?? "", isPresented: Binding(get: { confirmingIgnore != nil },
+                                                                   set: { if !$0 { confirmingIgnore = nil } })) {
+            Button("Cancel", role: .cancel) { confirmingIgnore = nil }
+            Button("Ignore", role: .destructive) {
+                guard let request = confirmingIgnore else { return }
+                confirmingIgnore = nil
+                do { try monitor.ignore(request) }
                 catch { failure = ("Could not ignore host", error.localizedDescription) }
             }
-        }
+        } message: { Text(confirmingIgnore?.message ?? "") }
         .alert(failure?.title ?? "", isPresented: .constant(failure != nil)) {
             Button("OK") { failure = nil }
         } message: { Text(failure?.message ?? "") }

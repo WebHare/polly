@@ -87,6 +87,13 @@ private struct PopoverContent: View {
     @State private var query = ""
     /// Hosts opened in the All list.
     @State private var expandedHosts: Set<HostChecks.ID> = []
+    /// The rows selected in the list, to recheck them together.
+    @State private var selection = ListSelection()
+    /// Which row shows its details in the popover beside the panel.
+    @State private var hover = HoverPopovers()
+    /// The form to open with the detail, when the popover's Acknowledge or downtime button opened it.
+    @State private var selectedCommand: CommandKind?
+    @State private var recheckFailure: String?
 
     /// Auto-sized list grows with its content up to about a quarter of the screen.
     private var autoListHeight: CGFloat {
@@ -100,10 +107,13 @@ private struct PopoverContent: View {
                                                        allHosts: monitor.allHosts, query: query) : nil
         // What the detail steps through: the checks in the All list, otherwise the problems the filter shows.
         let entries = allChecks?.entries ?? summary.groups(for: filter).flatMap(\.entries)
+        // What can be selected, in list order: the problems, or the hosts of All with the checks of the open ones.
+        let rows = allChecks?.visibleRows(open: isOpen) ?? entries
         ZStack {
             if let index = entries.firstIndex(where: { $0.id == selectedID }) {
                 ProblemDetailView(entry: entries[index], position: index + 1, total: entries.count,
-                                  backTitle: filter == .all ? "All" : "Problems", capabilities: selectedCapabilities) {
+                                  backTitle: filter == .all ? "All" : "Problems", capabilities: selectedCapabilities,
+                                  initialCommand: selectedCommand) {
                     select(nil)
                 } step: { offset in
                     select(entries[(index + offset + entries.count) % entries.count])
@@ -116,7 +126,7 @@ private struct PopoverContent: View {
                     .id(server.id)
                     .transition(.move(edge: .trailing))
             } else {
-                overview(summary, allChecks: allChecks)
+                overview(summary, allChecks: allChecks, rows: rows)
                     .transition(.move(edge: .leading))
             }
         }
@@ -124,28 +134,77 @@ private struct PopoverContent: View {
         .background(theme.panel)
         .clipped()
         .onChange(of: summary.groups.map(\.severity)) { filter = filter.keeping(in: monitor.summary) }
+        // Rows that are no longer listed (fixed, filtered out, a host closed) leave the selection.
+        .onChange(of: rows.map(\.id)) { selection.keep(only: $1) }
+        .onChange(of: filter) { selection.clear() }
+        .alert("Could not recheck", isPresented: Binding(get: { recheckFailure != nil }, set: { if !$0 { recheckFailure = nil } })) {
+            Button("OK") { recheckFailure = nil }
+        } message: { Text(recheckFailure ?? "") }
         // Every check is only fetched while the All list is open.
         .onChange(of: filter) { Task { await monitor.setShowingAll(filter == .all) } }
         .onAppear { Task { await monitor.setShowingAll(filter == .all) } }
-        .onDisappear { Task { await monitor.setShowingAll(false) } }
+        .onDisappear {
+            hover.dismiss()
+            Task { await monitor.setShowingAll(false) }
+        }
     }
 
     /// Creating a backend reads the password, so only do that for a problem that is actually opened.
     private func select(_ entry: ProblemEntry?) {
         if let entry {
             selectedCapabilities = Result { try monitor.backend(for: entry.server).capabilities }
+            hover.dismiss()
         }
+        selectedCommand = nil
         selectedID = entry?.id
+    }
+
+    /// The popover's Acknowledge and downtime buttons: the form needs the keyboard, so it opens in the panel.
+    private func open(_ entry: ProblemEntry, command: CommandKind) {
+        select(entry)
+        selectedCommand = command
     }
 
     private func selectSource(_ server: NagiosServer?) {
         if let server {
             selectedCapabilities = Result { try monitor.backend(for: server).capabilities }
+            hover.dismiss()
         }
         selectedSourceID = server?.id
     }
 
-    private func overview(_ summary: MonitorSummary, allChecks: AllChecksList?) -> some View {
+    private func isOpen(_ host: HostChecks) -> Bool { !query.isEmpty || expandedHosts.contains(host.id) }
+
+    private func toggle(_ host: HostChecks) {
+        if expandedHosts.contains(host.id) { expandedHosts.remove(host.id) } else { expandedHosts.insert(host.id) }
+    }
+
+    /// A click selects the row, Command-click adds or removes it, Shift-click adds a range; a double-click opens it.
+    private func click(_ entry: ProblemEntry, in rows: [ProblemEntry], open: () -> Void) {
+        let ids = rows.map(\.id)
+        if (NSApp.currentEvent?.clickCount ?? 1) > 1 {
+            selection.clear()
+            selection.click(entry.id, .plain, in: ids)
+            open()
+            return
+        }
+        let keys = NSEvent.modifierFlags
+        selection.click(entry.id, ListSelection.Click(command: keys.contains(.command), shift: keys.contains(.shift)), in: ids)
+    }
+
+    /// The selected rows, for the context menu of a row that is one of them.
+    private func menuSelection(_ entry: ProblemEntry, in rows: [ProblemEntry]) -> [ProblemEntry] {
+        selection.ids.contains(entry.id) ? rows.filter { selection.ids.contains($0.id) } : []
+    }
+
+    private func recheck(_ targets: [ProblemEntry]) {
+        Task {
+            let failures = await monitor.recheck(targets)
+            if !failures.isEmpty { recheckFailure = MonitorModel.RecheckFailure.describe(failures) }
+        }
+    }
+
+    private func overview(_ summary: MonitorSummary, allChecks: AllChecksList?, rows: [ProblemEntry]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if filter.showsFilterBar(on: summary.screen) {
                 OverviewFilterBar(summary: summary, filter: $filter, compact: true)
@@ -154,13 +213,16 @@ private struct PopoverContent: View {
                 theme.divider.frame(height: 1)
             }
             if let allChecks {
-                list(mood: summary.mood) { allList(allChecks) }
+                list(mood: summary.mood) { allList(allChecks, rows: rows) }
             } else if summary.screen == .problems {
-                list(mood: summary.mood) { problemGroups(summary.groups(for: filter)) }
+                list(mood: summary.mood) { problemGroups(summary.groups(for: filter), rows: rows) }
             } else {
                 hero(summary)
                     .frame(maxWidth: .infinity)
                     .frame(maxHeight: userSized ? .infinity : nil, alignment: .top)
+            }
+            if !selection.isEmpty {
+                selectionBar(rows.filter { selection.ids.contains($0.id) })
             }
             if !monitor.enabledServers.isEmpty {
                 theme.divider.frame(height: 1)
@@ -203,8 +265,8 @@ private struct PopoverContent: View {
         .padding(EdgeInsets(top: 0, leading: 10, bottom: 7, trailing: 10))
     }
 
-    /// Every check per source and host; a host opens with a click, and all of them while searching.
-    private func allList(_ list: AllChecksList) -> some View {
+    /// Every check per source and host; a host opens with its arrow or a double-click, and all of them while searching.
+    private func allList(_ list: AllChecksList, rows: [ProblemEntry]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(list.sections) { section in
                 Text(section.server.name)
@@ -229,13 +291,23 @@ private struct PopoverContent: View {
                         .padding(.vertical, 4)
                 }
                 ForEach(section.hosts) { host in
-                    let open = !query.isEmpty || expandedHosts.contains(host.id)
-                    HostRow(host: host, open: open) {
-                        if expandedHosts.contains(host.id) { expandedHosts.remove(host.id) } else { expandedHosts.insert(host.id) }
+                    let hostOpen = isOpen(host)
+                    HostRow(host: host, open: hostOpen, selected: selection.ids.contains(host.entry.id),
+                            selection: menuSelection(host.entry, in: rows)) {
+                        click(host.entry, in: rows) { toggle(host) }
+                    } toggle: {
+                        toggle(host)
                     }
-                    if open {
+                    .hoverPopover(id: host.entry.id, hover: hover) { HostPopover(host: host) }
+                    if hostOpen {
                         ForEach(host.rows) { row in
-                            CheckRow(row: row) { select(row.entry) }
+                            CheckRow(row: row, selected: selection.ids.contains(row.id),
+                                     selection: menuSelection(row.entry, in: rows)) {
+                                click(row.entry, in: rows) { select(row.entry) }
+                            }
+                            .hoverPopover(id: row.id, hover: hover) {
+                                ProblemDetailView(popoverFor: row.entry) { open(row.entry, command: $0) }
+                            }
                         }
                     }
                 }
@@ -250,7 +322,7 @@ private struct PopoverContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func problemGroups(_ groups: [MonitorSummary.Group]) -> some View {
+    private func problemGroups(_ groups: [MonitorSummary.Group], rows: [ProblemEntry]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(groups) { group in
                 HStack(spacing: 6) {
@@ -262,7 +334,13 @@ private struct PopoverContent: View {
                 .textCase(.uppercase)
                 .padding(EdgeInsets(top: 8, leading: 8, bottom: 4, trailing: 8))
                 ForEach(group.entries) { entry in
-                    ProblemRow(entry: entry) { select(entry) }
+                    ProblemRow(entry: entry, selected: selection.ids.contains(entry.id),
+                               selection: menuSelection(entry, in: rows)) {
+                        click(entry, in: rows) { select(entry) }
+                    }
+                    .hoverPopover(id: entry.id, hover: hover) {
+                        ProblemDetailView(popoverFor: entry) { open(entry, command: $0) }
+                    }
                 }
             }
         }
@@ -345,10 +423,38 @@ private struct PopoverContent: View {
             // Disabled sources are left out; paused ones say so in their line.
             ForEach(monitor.enabledServers) { server in
                 SourceRow(server: server, state: monitor.states[server.id]) { selectSource(server) }
+                    .hoverPopover(id: "source/\(server.id)", hover: hover) {
+                        SourceDetailView(server: server, capabilities: .success(server.kind.capabilities), back: nil)
+                    }
             }
         }
         .padding(6)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What can be done with the selected rows: recheck those whose source can, now.
+    private func selectionBar(_ selected: [ProblemEntry]) -> some View {
+        let targets = selected.filter(monitor.canRecheck)
+        return VStack(spacing: 0) {
+            theme.divider.frame(height: 1)
+            HStack(spacing: 6) {
+                Text("\(selected.count) selected")
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.muted)
+                Spacer()
+                Button("Clear") { selection.clear() }
+                    .buttonStyle(PollyButtonStyle(horizontal: 10, vertical: 3, radius: 6))
+                Button { recheck(targets) } label: {
+                    Label("Recheck \(targets.count)", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(PollyButtonStyle(kind: .primary, horizontal: 10, vertical: 3, radius: 6))
+                .disabled(targets.isEmpty)
+                .help(targets.isEmpty ? "None of these can be rechecked now" : "Ask the monitoring system to run these checks now")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+        }
     }
 
     private func footer(_ summary: MonitorSummary) -> some View {
@@ -454,6 +560,9 @@ private struct SourceRow: View {
 
 struct ProblemRow: View {
     let entry: ProblemEntry
+    var selected = false
+    /// The selected rows, when this row is one of them, for the context menu.
+    var selection: [ProblemEntry] = []
     let open: () -> Void
     @Environment(\.pollyTheme) private var theme
     @State private var hovered = false
@@ -481,13 +590,14 @@ struct ProblemRow: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             .opacity(problem.acknowledged ? 0.55 : 1)
+            .background(selected ? theme.rowSelected : hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("problem-\(entry.id)")
-        .modifier(ProblemContextMenu(entry: entry))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(ProblemContextMenu(entry: entry, selection: selection))
         .onHover { hovered = $0 }
     }
 
@@ -502,22 +612,29 @@ struct ProblemRow: View {
     }
 }
 
-/// A host in the All list: its worst state and what its checks add up to. Clicking opens or closes it.
+/// A host in the All list: its worst state and what its checks add up to. Its arrow opens or closes it.
 private struct HostRow: View {
     let host: HostChecks
     let open: Bool
+    var selected = false
+    var selection: [ProblemEntry] = []
+    let click: () -> Void
     let toggle: () -> Void
     @Environment(\.pollyTheme) private var theme
     @State private var hovered = false
 
     var body: some View {
-        Button(action: toggle) {
+        Button(action: click) {
             HStack(spacing: 7) {
-                Image(systemName: "chevron.right")
+                Button(open ? "Close \(host.name)" : "Open \(host.name)", systemImage: "chevron.right", action: toggle)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(theme.faint)
                     .rotationEffect(.degrees(open ? 90 : 0))
-                    .frame(width: 10)
+                    .frame(width: 14, height: 16)
+                    .contentShape(Rectangle())
+                    .padding(.horizontal, -2)
                 StatusIcon(severity: host.worst, size: 15)
                 Text(host.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
@@ -528,21 +645,23 @@ private struct HostRow: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(selected ? theme.rowSelected : hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(host.name), \(host.summary)")
         .accessibilityValue(open ? "Open" : "Closed")
-        .modifier(ProblemContextMenu(entry: ProblemEntry(server: host.server,
-                                                         problem: ServiceProblem(host: host.name, service: "", severity: host.worst))))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(ProblemContextMenu(entry: host.entry, selection: selection))
         .onHover { hovered = $0 }
     }
 }
 
-/// A check under its host in the All list; clicking opens it in the detail.
+/// A check under its host in the All list; a double-click opens it in the detail.
 private struct CheckRow: View {
     let row: HostChecks.Row
+    var selected = false
+    var selection: [ProblemEntry] = []
     let open: () -> Void
     @Environment(\.pollyTheme) private var theme
     @State private var hovered = false
@@ -569,12 +688,13 @@ private struct CheckRow: View {
                 }
             }
             .padding(EdgeInsets(top: 3, leading: 33, bottom: 3, trailing: 8))
-            .background(hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             .opacity(problem.acknowledged ? 0.55 : 1)
+            .background(selected ? theme.rowSelected : hovered ? theme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(ProblemContextMenu(entry: row.entry))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(ProblemContextMenu(entry: row.entry, selection: selection))
         .onHover { hovered = $0 }
     }
 }
