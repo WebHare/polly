@@ -1,7 +1,8 @@
 import PollyKit
 import SwiftUI
 
-/// One problem in the popover: status, check output, timing and the actions its server supports.
+/// One problem: status, check output, timing and the actions its server supports. In the panel, with a bar to go back
+/// and step through the list; or in the hover popover beside it, where Acknowledge and downtime open in the panel.
 struct ProblemDetailView: View {
     let entry: ProblemEntry
     /// 1-based place in the problem list, for "2 of 6".
@@ -14,6 +15,10 @@ struct ProblemDetailView: View {
     let step: (Int) -> Void
     /// Known before the view appears, so the action buttons slide in with the rest of the detail.
     private let capabilities: BackendCapabilities
+    /// The form to open right away, when the detail was opened for it from the popover.
+    private let initialCommand: CommandKind?
+    /// In the hover popover: no bar, and the forms open in the panel through this.
+    private let openInPanel: ((CommandKind) -> Void)?
 
     @Environment(MonitorModel.self) private var monitor
     @Environment(\.openURL) private var openURL
@@ -21,15 +26,22 @@ struct ProblemDetailView: View {
     @State private var command: (any PreparedCommand)?
     @State private var working = false
     @State private var message: String?
+    /// In the popover: the output's own height and the height of everything else, to fit the popover in half the
+    /// screen by scrolling the output.
+    @State private var outputHeight: CGFloat = 0
+    @State private var restHeight: CGFloat = 0
 
     init(entry: ProblemEntry, position: Int, total: Int, backTitle: String = "Problems",
-         capabilities: Result<BackendCapabilities, any Error>, back: @escaping () -> Void, step: @escaping (Int) -> Void) {
+         capabilities: Result<BackendCapabilities, any Error>, initialCommand: CommandKind? = nil,
+         back: @escaping () -> Void, step: @escaping (Int) -> Void) {
         self.entry = entry
         self.position = position
         self.total = total
         self.backTitle = backTitle
         self.back = back
         self.step = step
+        self.initialCommand = initialCommand
+        self.openInPanel = nil
         switch capabilities {
         case .success(let capabilities):
             self.capabilities = capabilities
@@ -38,6 +50,20 @@ struct ProblemDetailView: View {
             self.capabilities = []
             _message = State(initialValue: error.localizedDescription)
         }
+    }
+
+    /// For the hover popover. What the source type supports is known without reading the password, so hovering
+    /// never reads it; an action that needs it reads it when used.
+    init(popoverFor entry: ProblemEntry, openInPanel: @escaping (CommandKind) -> Void) {
+        self.entry = entry
+        self.position = 0
+        self.total = 0
+        self.backTitle = ""
+        self.back = {}
+        self.step = { _ in }
+        self.capabilities = entry.server.kind.capabilities
+        self.initialCommand = nil
+        self.openInPanel = openInPanel
     }
 
     private var problem: ServiceProblem { entry.problem }
@@ -53,16 +79,26 @@ struct ProblemDetailView: View {
                     Task { await monitor.refresh(server) }
                 }
             } else {
-                bar {
-                    Button("‹ \(backTitle)", action: back).keyboardShortcut(.cancelAction)
-                    Spacer()
-                    stepper
+                if openInPanel == nil {
+                    bar {
+                        Button("‹ \(backTitle)", action: back).keyboardShortcut(.cancelAction)
+                        Spacer()
+                        stepper
+                    }
                 }
                 summary
                 actions
             }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxHeight: openInPanel == nil ? .infinity : nil, alignment: .top)
+        // Everything but the output, measured as the whole minus the output as shown.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { total in
+            guard openInPanel != nil else { return }
+            restHeight = total - min(outputHeight, outputLimit)
+        }
+        .task {
+            if let initialCommand { prepare(initialCommand) }
+        }
     }
 
     private func bar(@ViewBuilder content: () -> some View) -> some View {
@@ -116,18 +152,17 @@ struct ProblemDetailView: View {
                     .foregroundStyle(theme.muted)
             }
             if !problem.output.isEmpty || !problem.longOutput.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !problem.output.isEmpty { Text(problem.output) }
-                    if !problem.longOutput.isEmpty { Text(problem.longOutput).foregroundStyle(Color(hex: 0x7683A3)) }
+                if openInPanel == nil {
+                    output
+                } else {
+                    // A long output scrolls, so the popover stays within half the screen.
+                    ScrollView {
+                        output.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { outputHeight = $0 }
+                    }
+                    .frame(height: min(outputHeight, outputLimit))
+                    .background(Color.pollyNavy, in: RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .font(.system(size: 11.5, design: .monospaced))
-                .lineSpacing(4)
-                .textSelection(.enabled)
-                .foregroundStyle(Color(hex: 0xE4EAF6))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.pollyNavy, in: RoundedRectangle(cornerRadius: 8))
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
@@ -155,6 +190,28 @@ struct ProblemDetailView: View {
             }
         }
         .padding(EdgeInsets(top: 14, leading: 14, bottom: 12, trailing: 14))
+    }
+
+    private var output: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !problem.output.isEmpty { Text(problem.output) }
+            if !problem.longOutput.isEmpty { Text(problem.longOutput).foregroundStyle(Color(hex: 0x7683A3)) }
+        }
+        .font(.system(size: 11.5, design: .monospaced))
+        .lineSpacing(4)
+        .textSelection(.enabled)
+        .foregroundStyle(Color(hex: 0xE4EAF6))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.pollyNavy, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// The output's height in the popover: what is left of half the screen after the rest of the detail, but always
+    /// a few lines.
+    private var outputLimit: CGFloat {
+        let half = (NSScreen.main?.visibleFrame.height ?? 800) / 2
+        return max(100, half - restHeight)
     }
 
     /// The deadline and the source's own facts about the problem, if it reports any.
@@ -240,6 +297,7 @@ struct ProblemDetailView: View {
     }
 
     private func prepare(_ kind: CommandKind) {
+        if let openInPanel { return openInPanel(kind) }
         run { command = try await monitor.backend(for: server).prepareCommand(kind, for: problem) }
     }
 

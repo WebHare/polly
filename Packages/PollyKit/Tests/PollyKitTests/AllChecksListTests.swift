@@ -56,6 +56,18 @@ import Testing
         #expect(list.entries.map(\.problem.service).prefix(4) == ["Disk /", "Queue", "PING", "Disk /var"])
     }
 
+    @Test func selectableRowsAreTheHostsWithTheChecksOfOpenHosts() throws {
+        let list = AllChecksList(servers: [nagios], states: [nagios.id: status()], allHosts: [nagios.id: .ok(hosts)])
+        let db1 = try #require(list.sections.first?.hosts[1])
+        // A host is selectable as itself: a host check, so rechecking it rechecks the host.
+        #expect(db1.entry.problem.host == "db1")
+        #expect(db1.entry.problem.service.isEmpty)
+        #expect(db1.entry.server == nagios)
+        #expect(db1.entry.id != db1.rows[0].entry.id)
+        let rows = list.visibleRows { $0.name == "db1" }
+        #expect(rows.map { "\($0.problem.host)/\($0.problem.service)" } == ["app1/", "db1/", "db1/PING", "db1/Disk /var", "web1/"])
+    }
+
     @Test func searchMatchesHostsAndChecks() {
         let all = AllChecksList(servers: [nagios], states: [nagios.id: status()], allHosts: [nagios.id: .ok(hosts)], query: "WEB")
         #expect(all.sections.first?.hosts.map(\.name) == ["web1"])

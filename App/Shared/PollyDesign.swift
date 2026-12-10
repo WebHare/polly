@@ -33,6 +33,8 @@ struct PollyTheme {
     var button: Color { ink(0.10, 0.07) }
     var footer: Color { pick(Color.black.opacity(0.14), Color.pollyNavy.opacity(0.03)) }
     var selection: Color { Color.pollyBlue.opacity(dark ? 0.22 : 0.16) }
+    /// A selected row in the menu bar panel; stronger than `selection`, which marks the row under the pointer.
+    var rowSelected: Color { Color.pollyBlue.opacity(dark ? 0.42 : 0.32) }
     var link: Color { pick(Color(hex: 0x7FB1FF), Color(hex: 0x2563C9)) }
     var chipSelected: Color { pick(.pollyBlue, .pollyAccent) }
     /// The selected filter chip: navy on paper, paper on night.
