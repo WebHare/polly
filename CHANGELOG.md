@@ -4,6 +4,12 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+### Added
+
+- The context menu of a problem or check has a group of Copy items: **Copy name** (the host, or host/service),
+  **Copy error message** (the full output) and **Copy full details** (state, source, times, fields, link and the
+  output), to paste into a ticket or chat.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

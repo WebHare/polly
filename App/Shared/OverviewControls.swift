@@ -1,7 +1,13 @@
 import PollyKit
 import SwiftUI
 
-/// The context menu of a problem or check row: Recheck now (when the source can) and Ignore host.
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// The context menu of a problem or check row: Recheck now (when the source can), the Copy items and Ignore host.
 struct ProblemContextMenu: ViewModifier {
     let entry: ProblemEntry
     @Environment(MonitorModel.self) private var monitor
@@ -19,6 +25,11 @@ struct ProblemContextMenu: ViewModifier {
                 .disabled(monitor.rechecks[entry.id] != nil)
                 Divider()
             }
+            Button("Copy name", systemImage: "doc.on.doc") { copy(entry.copyName) }
+            Button("Copy error message", systemImage: "text.quote") { copy(entry.copyMessage) }
+                .disabled(entry.copyMessage.isEmpty)
+            Button("Copy full details", systemImage: "doc.plaintext") { copy(entry.copyDetails) }
+            Divider()
             Button("Ignore host \(entry.problem.host)", systemImage: "eye.slash") {
                 do { try monitor.setIgnored(true, host: entry.problem.host, for: entry.server.id) }
                 catch { failure = ("Could not ignore host", error.localizedDescription) }
@@ -27,6 +38,15 @@ struct ProblemContextMenu: ViewModifier {
         .alert(failure?.title ?? "", isPresented: .constant(failure != nil)) {
             Button("OK") { failure = nil }
         } message: { Text(failure?.message ?? "") }
+    }
+
+    private func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
     }
 }
 
