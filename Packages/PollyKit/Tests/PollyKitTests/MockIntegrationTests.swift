@@ -189,6 +189,44 @@ struct MockIntegrationTests {
         try await control("/mock/reset")
     }
 
+    /// Several checks are rechecked in one go: each sent once, failures reported per check, the source refreshed after.
+    @MainActor @Test func modelRechecksSeveralChecksAtOnce() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        try await control("/mock/set?host=\(host)&service=PING&status=warning")
+        let settings = try SettingsFile.parse("""
+            passwordStorage: file
+            sources:
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+            """)
+        let monitor = MonitorModel(store: try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore(), initial: settings))
+        monitor.sleep = { _ in }
+        await monitor.refreshAll()
+        let http = try #require(monitor.summary.entries.first { $0.problem.service == "HTTP" })
+        let ping = try #require(monitor.summary.entries.first { $0.problem.service == "PING" })
+        let missing = ProblemEntry(server: http.server, problem: ServiceProblem(host: host, service: "No such check", severity: .ok))
+        let before = monitor.lastAttempts[http.server.id]
+
+        // A check listed twice is sent once.
+        let failures = await monitor.recheck([http, missing, ping, http])
+        #expect(failures.map(\.entry.id) == [missing.id])
+        #expect(failures.first?.message.isEmpty == false)
+        // The follow-up refresh runs in a task of its own, which hasn't started yet.
+        #expect(monitor.rechecks[http.id] == .accepted)
+        #expect(monitor.rechecks[ping.id] == .accepted)
+        #expect(monitor.rechecks[missing.id] == nil)
+        // A check whose recheck is still on its way isn't sent again.
+        #expect(await monitor.recheck([http]).isEmpty)
+        #expect(!monitor.canRecheck(http))
+
+        while !monitor.rechecks.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(monitor.lastAttempts[http.server.id] != before)
+        #expect(monitor.canRecheck(http))
+        try await control("/mock/reset")
+    }
+
     @Test func statusCarriesCheckDetails() async throws {
         try await control("/mock/reset")
         #expect(try await client().fetchStatus().problems.isEmpty)

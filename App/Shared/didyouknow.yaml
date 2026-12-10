@@ -77,6 +77,12 @@ tips:
       end. **Applies to** can include all services on the host, and Polly can acknowledge the problem in the
       same go.
 
+  - title: You can recheck several problems at once.
+    platforms: [macos]
+    description: >-
+      In the menu bar panel, Command-click or Shift-click problems, or hosts and checks in **All**, and choose
+      **Recheck N** below the list. Rest the pointer on a row to see its details without clicking.
+
   - title: You can switch off Nagios' notifications.
     platforms: [macos]
     description: >-

@@ -4,6 +4,22 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
+### Added
+
+- On a Mac, rest the pointer on a problem, a host or check in **All**, or a source to see its details in a popover
+  beside the panel, without clicking. Move onto the popover to use its buttons.
+- Select several problems, hosts or checks (click, Command-click, Shift-click) and recheck them all at once with
+  **Recheck N** below the list, or from the context menu.
+
+### Changed
+
+- **Ignore host** in the context menu asks for confirmation first. With several rows selected on a Mac, it ignores
+  all their hosts at once.
+- On a Mac, a click on a problem or check now selects it; double-click to open its detail in the panel. A host in
+  **All** opens with its arrow or a double-click.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

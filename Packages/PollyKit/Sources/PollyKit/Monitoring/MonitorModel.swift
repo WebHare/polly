@@ -33,6 +33,12 @@ public final class MonitorModel {
         try store.setIgnored(ignored, host: host, for: id)
         reload()
     }
+
+    /// Ignores every host of the request, each on its own source.
+    public func ignore(_ request: IgnoreHostsRequest) throws {
+        defer { reload() }
+        for host in request.hosts { try store.setIgnored(true, host: host.host, for: host.sourceID) }
+    }
     public private(set) var lastError: String?
     public private(set) var passwordStorage: PasswordStorage = .keychain
     public private(set) var showDockIcon = false
@@ -366,12 +372,70 @@ public final class MonitorModel {
             throw error
         }
         rechecks[entry.id] = .accepted
-        let id = entry.server.id
+        refreshAfterRecheck([entry])
+    }
+
+    /// Whether a check can be rechecked now: its source supports it and no recheck of it is on its way.
+    public func canRecheck(_ entry: ProblemEntry) -> Bool {
+        entry.server.kind.capabilities.contains(.recheck) && rechecks[entry.id] == nil
+    }
+
+    public struct RecheckFailure: Sendable {
+        public var entry: ProblemEntry
+        public var message: String
+
+        /// "web1/HTTP: Not allowed." per failed check, the first five of them, for an alert.
+        public static func describe(_ failures: [RecheckFailure]) -> String {
+            let shown = 5
+            var lines = failures.prefix(shown).map {
+                let problem = $0.entry.problem
+                return "\(problem.service.isEmpty ? problem.host : "\(problem.host)/\(problem.service)"): \($0.message)"
+            }
+            if failures.count > shown { lines.append("And \(failures.count - shown) more.") }
+            return lines.joined(separator: "\n")
+        }
+    }
+
+    /// Rechecks several checks (or hosts) one after the other, each sent once. Checks that can't be rechecked now
+    /// (`canRecheck(_:)`) are skipped. Each source is refreshed once, a few seconds after its last accepted recheck.
+    /// Returns the checks that failed, with why.
+    public func recheck(_ entries: [ProblemEntry]) async -> [RecheckFailure] {
+        var seen: Set<String> = []
+        let targets = entries.filter { canRecheck($0) && seen.insert($0.id).inserted }
+        guard !targets.isEmpty else { return [] }
+        for target in targets { rechecks[target.id] = .sending }
+        // One backend per source, so the password is read once.
+        var backends: [UUID: Result<any MonitorBackend, any Error>] = [:]
+        var accepted: [ProblemEntry] = []
+        var failures: [RecheckFailure] = []
+        for target in targets {
+            do {
+                let backend = try backends[target.server.id, default: Result { try backend(for: target.server) }].get()
+                backends[target.server.id] = .success(backend)
+                try await backend.recheck(target.problem)
+                rechecks[target.id] = .accepted
+                accepted.append(target)
+            } catch {
+                rechecks[target.id] = nil
+                failures.append(RecheckFailure(entry: target, message: error.localizedDescription))
+            }
+        }
+        refreshAfterRecheck(accepted)
+        return failures
+    }
+
+    /// Refreshes the sources of accepted rechecks once the checks have had time to run, then clears their state.
+    private func refreshAfterRecheck(_ entries: [ProblemEntry]) {
+        guard !entries.isEmpty else { return }
+        var sources: [UUID] = []
+        for entry in entries where !sources.contains(entry.server.id) { sources.append(entry.server.id) }
         Task { [weak self] in
             try? await self?.sleep(.seconds(5))
             guard let self else { return }
-            if let current = self.activeServer(id) { await self.refresh(current) }
-            if self.rechecks[entry.id] == .accepted { self.rechecks[entry.id] = nil }
+            for id in sources {
+                if let current = self.activeServer(id) { await self.refresh(current) }
+            }
+            for entry in entries where self.rechecks[entry.id] == .accepted { self.rechecks[entry.id] = nil }
         }
     }
 
