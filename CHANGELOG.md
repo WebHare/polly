@@ -4,6 +4,8 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
 ### Added
 
 - On a Mac, rest the pointer on a problem, a host or check in **All**, or a source to see its details in a popover
