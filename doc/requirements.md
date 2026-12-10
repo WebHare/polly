@@ -390,7 +390,22 @@ sources that are not paused.
   - If the password can't be read, the detail says why instead of showing no actions.
 - The password is only read when a problem is opened in the panel or one of its actions is used; never on hover.
 - The context menu of a problem or check row (right-click on macOS, long press on iOS) has **Recheck now**
-  (Nagios) and **Ignore host**.
+  (Nagios), a group of Copy items and **Ignore host**.
+  - The Copy items form their own group, with a divider before and after them.
+  - On macOS, on a row that is one of several selected rows, they copy every selected row, in list order, each on
+    a line of its own ("Copy 3 names", "Copy error messages", "Copy full details of 3").
+    - Rows without output add nothing to the error messages; the full details of the rows are separated by an
+      empty line, as each takes several lines.
+  - **Copy name** copies "host/service", or just the host for a host problem (for a feed: "group/item").
+  - **Copy error message** copies the check's full output, all lines; for a host without output "Host down" or
+    "Host unreachable". It is disabled when there is no output.
+  - **Copy full details** copies the name, state (with attempt, acknowledged and in downtime), source, since, last
+    and next check, due date, the source's extra fields, the links and then the full output; lines without a value
+    are left out.
+    - Times include their UTC offset, so the text stays right when pasted for someone in another time zone.
+    - The link is the check's page in Nagios, or the item's own page; a link with a username or password in it
+      is left out.
+    - Copying never reads the password.
   - A host in the All list has **Recheck host now**.
   - A row shows a small sign while its recheck is on its way and until the source is refreshed after it.
   - If the recheck fails, an alert says why.

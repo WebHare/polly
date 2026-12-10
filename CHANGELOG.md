@@ -12,6 +12,10 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
   beside the panel, without clicking. Move onto the popover to use its buttons.
 - Select several problems, hosts or checks (click, Command-click, Shift-click) and recheck them all at once with
   **Recheck N** below the list, or from the context menu.
+- The context menu of a problem or check has a group of Copy items: **Copy name** (the host, or host/service),
+  **Copy error message** (the full output) and **Copy full details** (state, source, times, fields, link and the
+  output), to paste into a ticket or chat. With several rows selected on a Mac, they copy each row on a line of
+  its own.
 
 ### Changed
 

@@ -1,8 +1,15 @@
 import PollyKit
 import SwiftUI
 
-/// The context menu of a problem or check row: Recheck now (when the source can) and Ignore host. On a row that is one
-/// of several selected rows, both work on the whole selection. Ignoring asks for confirmation first.
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// The context menu of a problem or check row: Recheck now (when the source can), the Copy items and Ignore host.
+/// On a row that is one of several selected rows, they work on the whole selection; Copy puts each row on a line of
+/// its own. Ignoring asks for confirmation first.
 struct ProblemContextMenu: ViewModifier {
     let entry: ProblemEntry
     /// The selected rows, in list order, when this row is one of them.
@@ -33,7 +40,16 @@ struct ProblemContextMenu: ViewModifier {
                 .disabled(monitor.rechecks[entry.id] != nil)
                 Divider()
             }
-            let ignore = IgnoreHostsRequest(entries: selection.count > 1 ? selection : [entry])
+            let rows = selection.count > 1 ? selection : [entry]
+            let several = rows.count > 1
+            Button(several ? "Copy \(rows.count) names" : "Copy name", systemImage: "doc.on.doc") { copy(rows.copyName) }
+            Button(several ? "Copy error messages" : "Copy error message", systemImage: "text.quote") { copy(rows.copyMessage) }
+                .disabled(rows.copyMessage.isEmpty)
+            Button(several ? "Copy full details of \(rows.count)" : "Copy full details", systemImage: "doc.plaintext") {
+                copy(rows.copyDetails)
+            }
+            Divider()
+            let ignore = IgnoreHostsRequest(entries: rows)
             Button("\(ignore.menuTitle)…", systemImage: "eye.slash") { confirmingIgnore = ignore }
         }
         .alert(confirmingIgnore?.title ?? "", isPresented: Binding(get: { confirmingIgnore != nil },
@@ -49,6 +65,15 @@ struct ProblemContextMenu: ViewModifier {
         .alert(failure?.title ?? "", isPresented: .constant(failure != nil)) {
             Button("OK") { failure = nil }
         } message: { Text(failure?.message ?? "") }
+    }
+
+    private func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
     }
 }
 
