@@ -32,6 +32,13 @@ struct CommandFormView: View {
                     Text(isDowntime ? "Schedule downtime" : "Acknowledge").font(.system(size: 17, weight: .bold))
                     Text(isDowntime ? "Polly stays quiet about it until the window ends." : "Polly will stop nagging.")
                         .foregroundStyle(theme.muted)
+                    if let targets = command.targetSummary {
+                        Text("For \(command.problems.count): \(targets)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 3)
+                    }
                 }
                 Group {
                     if isDowntime {
@@ -115,8 +122,8 @@ struct CommandFormView: View {
 
     private var appliesTo: some View {
         group("Applies to") {
-            radio(command.problem.isHost ? "This host only" : "This service only", selected: input.scope == .service) { input.scope = .service }
-            radio("Host \(command.problem.host) and its services", selected: input.scope == .hostAndServices) {
+            radio(command.ownScopeLabel, selected: input.scope == .service) { input.scope = .service }
+            radio(command.hostScopeLabel, selected: input.scope == .hostAndServices) {
                 input.scope = .hostAndServices
             }
             .disabled(!command.options.contains(.hostScope))
@@ -140,8 +147,8 @@ struct CommandFormView: View {
     }
 
     @ViewBuilder private var alsoAcknowledge: some View {
-        if command.problem.acknowledged {
-            Text("The problem is already acknowledged.").foregroundStyle(theme.muted)
+        if let note = command.acknowledgedNote {
+            Text(note).foregroundStyle(theme.muted)
         } else {
             Toggle("Also acknowledge the current problem", isOn: $input.alsoAcknowledge)
                 .toggleStyle(PollyCheckboxStyle())

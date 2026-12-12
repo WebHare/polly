@@ -7,16 +7,27 @@ import AppKit
 import UIKit
 #endif
 
-/// The context menu of a problem or check row: Recheck now (when the source can), the Copy items and Ignore host.
-/// On a row that is one of several selected rows, they work on the whole selection; Copy puts each row on a line of
-/// its own. Ignoring asks for confirmation first.
+extension EnvironmentValues {
+    /// Opens the acknowledge or downtime form for one or more rows. The macOS panel sets it, to show the form in the
+    /// panel; without it the context menu shows the form in a sheet.
+    @Entry var openCommand: ((CommandKind, [ProblemEntry]) -> Void)?
+}
+
+/// The context menu of a problem or check row: Recheck now (when the source can), Acknowledge and Schedule downtime
+/// (when the source takes commands), the Copy items and Ignore host. On a row that is one of several selected rows,
+/// they work on the whole selection; Copy puts each row on a line of its own. Ignoring asks for confirmation first.
 struct ProblemContextMenu: ViewModifier {
     let entry: ProblemEntry
     /// The selected rows, in list order, when this row is one of them.
     var selection: [ProblemEntry] = []
     @Environment(MonitorModel.self) private var monitor
+    @Environment(\.openCommand) private var openCommand
+    @Environment(\.pollyTheme) private var theme
     @State private var failure: (title: String, message: String)?
     @State private var confirmingIgnore: IgnoreHostsRequest?
+    /// The form shown in a sheet, where the panel doesn't show it.
+    @State private var command: (any PreparedCommand)?
+    @State private var commandEntries: [ProblemEntry] = []
 
     func body(content: Content) -> some View {
         content.contextMenu {
@@ -41,6 +52,17 @@ struct ProblemContextMenu: ViewModifier {
                 Divider()
             }
             let rows = selection.count > 1 ? selection : [entry]
+            let acknowledge = CommandTargets(.acknowledge, selection: rows)
+            let downtime = CommandTargets(.downtime, selection: rows)
+            if acknowledge.isOffered {
+                Button(acknowledge.menuTitle, systemImage: "checkmark.circle") { open(acknowledge) }
+                    .disabled(!acknowledge.isEnabled)
+            }
+            if downtime.isOffered {
+                Button(downtime.menuTitle, systemImage: "moon.zzz") { open(downtime) }
+                    .disabled(!downtime.isEnabled)
+            }
+            if acknowledge.isOffered || downtime.isOffered { Divider() }
             let several = rows.count > 1
             Button(several ? "Copy \(rows.count) names" : "Copy name", systemImage: "doc.on.doc") { copy(rows.copyName) }
             Button(several ? "Copy error messages" : "Copy error message", systemImage: "text.quote") { copy(rows.copyMessage) }
@@ -65,6 +87,34 @@ struct ProblemContextMenu: ViewModifier {
         .alert(failure?.title ?? "", isPresented: .constant(failure != nil)) {
             Button("OK") { failure = nil }
         } message: { Text(failure?.message ?? "") }
+        .sheet(isPresented: Binding { command != nil } set: { if !$0 { command = nil } }) {
+            if let command {
+                ScrollView {
+                    CommandFormView(command: command) {
+                        self.command = nil
+                    } onSent: {
+                        Task { await monitor.refreshSources(of: commandEntries) }
+                    }
+                }
+                #if os(iOS)
+                .font(.system(size: 15))
+                .background(theme.panel)
+                .presentationDetents([.medium, .large])
+                .phoneThemed()
+                #endif
+            }
+        }
+    }
+
+    private func open(_ targets: CommandTargets) {
+        if let openCommand { return openCommand(targets.kind, targets.entries) }
+        Task {
+            do {
+                command = try await monitor.prepareCommand(targets.kind, for: targets.entries)
+                commandEntries = targets.entries
+            }
+            catch { failure = (targets.kind == .acknowledge ? "Could not acknowledge" : "Could not schedule downtime", error.localizedDescription) }
+        }
     }
 
     private func copy(_ text: String) {

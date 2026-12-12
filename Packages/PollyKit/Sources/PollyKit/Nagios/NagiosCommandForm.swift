@@ -28,17 +28,19 @@ enum NagiosCommand: String, Sendable {
     var isProgramWide: Bool { self == .disableNotifications || self == .enableNotifications }
 
     /// The acknowledgement of this problem: of the service, or of the host for a host problem.
-    static func acknowledge(_ problem: ServiceProblem) -> NagiosCommand { problem.isHost ? .acknowledgeHost : .acknowledge }
+    static func acknowledge(_ problem: ServiceProblem) -> NagiosCommand { problem.isHostCheck ? .acknowledgeHost : .acknowledge }
     /// Running this problem's own check now: the service, or the host for a host problem.
-    static func recheck(_ problem: ServiceProblem) -> NagiosCommand { problem.isHost || problem.service.isEmpty ? .hostCheck : .serviceCheck }
+    static func recheck(_ problem: ServiceProblem) -> NagiosCommand { problem.isHostCheck ? .hostCheck : .serviceCheck }
     /// The downtime of just this problem's own check.
-    static func downtime(_ problem: ServiceProblem) -> NagiosCommand { problem.isHost ? .hostDowntime : .serviceDowntime }
+    static func downtime(_ problem: ServiceProblem) -> NagiosCommand { problem.isHostCheck ? .hostDowntime : .serviceDowntime }
 
-    /// How the command is named to the user when only part of a sequence went through.
-    func label(for problem: ServiceProblem) -> String {
+    /// How the command is named to the user when only part of a sequence went through. `named`: the sequence is
+    /// about several problems, so an acknowledgement says which.
+    func label(for problem: ServiceProblem, named: Bool = false) -> String {
         switch self {
-        case .acknowledge, .acknowledgeHost: "the acknowledgement"
-        case .serviceDowntime: "the downtime of \(problem.service)"
+        case .acknowledge: named ? "the acknowledgement of \(problem.service) on \(problem.host)" : "the acknowledgement"
+        case .acknowledgeHost: named ? "the acknowledgement of host \(problem.host)" : "the acknowledgement"
+        case .serviceDowntime: named ? "the downtime of \(problem.service) on \(problem.host)" : "the downtime of \(problem.service)"
         case .hostDowntime: "the downtime of host \(problem.host)"
         case .hostServicesDowntime: "the downtime of the services on \(problem.host)"
         case .disableNotifications: "turning notifications off"

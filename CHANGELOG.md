@@ -11,6 +11,10 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 - **Hide acknowledged problems** and **Hide soft states** in the Alerts settings now work too. Both are off by
   default. With soft states hidden, Polly also waits for the last retry before notifying.
 
+- **Acknowledge…** and **Schedule downtime…** in the context menu of a problem, a host or a check. On a Mac they
+  work on all selected rows at once: one form for all of them, and with "host and all its services" each host is
+  put in downtime once.
+
 - **Verify TLS certificate** in the source form now works, on macOS and iOS: turn it off to monitor a server with
   a self-signed certificate. It is on by default.
 

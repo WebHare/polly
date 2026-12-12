@@ -172,7 +172,7 @@ private struct ProblemDetailContent: View {
                     .font(.system(size: 17, weight: .semibold))
                     .buttonStyle(PollyButtonStyle(kind: .primary, vertical: 15, radius: 14, expands: true))
                     // Nothing to acknowledge on a check that is fine; Nagios would ignore it.
-                    .disabled(problem.acknowledged || problem.severity == .ok)
+                    .disabled(!problem.canAcknowledge)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 if capabilities.contains(.commands) {

@@ -446,6 +446,95 @@ struct MockIntegrationTests {
         #expect(services[host]?["HTTP"]?["acknowledgement_type"] as? Int == 2)
     }
 
+    /// Several selected problems are acknowledged with one form: one request per problem, all sent after confirming.
+    @Test func acknowledgeSeveralProblemsAtOnce() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        try await control("/mock/set?host=web2.example.com&service=HTTP&status=warning")
+        try await control("/mock/sethost?host=db1.example.com&status=down")
+        let problems = try await client().fetchStatus().problems
+        let targets = try [#require(problems.first { $0.host == host && $0.service == "HTTP" }),
+                           #require(problems.first { $0.host == "web2.example.com" && $0.service == "HTTP" }),
+                           #require(problems.first { $0.host == "db1.example.com" && $0.isHost })]
+        let acknowledge = try await client().prepareCommand(.acknowledge, for: targets)
+        #expect(acknowledge.problems == targets)
+        try await acknowledge.submit(CommandInput(author: acknowledge.defaults.author, comment: "Investigating"))
+        let after = try await client().fetchStatus().problems
+        let acknowledged = Set(after.filter(\.acknowledged).map(\.id))
+        #expect(acknowledged == Set(targets.map(\.id)))
+        try await control("/mock/reset")
+    }
+
+    /// With "host and all its services", a host is put in downtime once, however many of its checks are selected;
+    /// the acknowledgements follow the downtimes.
+    @Test func downtimeForSeveralChecksSchedulesEachHostOnce() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        try await control("/mock/set?host=\(host)&service=Load&status=warning")
+        try await control("/mock/set?host=web2.example.com&service=HTTP&status=critical")
+        let problems = try await client().fetchStatus().problems
+        let targets = problems.filter { $0.host == host || $0.host == "web2.example.com" }
+        #expect(targets.count == 3)
+        let downtime = try await client().prepareCommand(.downtime, for: targets)
+        #expect(downtime.options == [.hostScope, .alsoAcknowledge])
+        var input = downtime.defaults
+        input.comment = "Rack move"
+        input.scope = .hostAndServices
+        try await downtime.submit(input)
+
+        let hosts = try #require(try await statusJSON("hostlist")["hostlist"] as? [String: [String: Any]])
+        #expect(hosts[host]?["scheduled_downtime_depth"] as? Int == 1)
+        #expect(hosts["web2.example.com"]?["scheduled_downtime_depth"] as? Int == 1)
+        #expect(hosts["db1.example.com"]?["scheduled_downtime_depth"] as? Int == 0)
+        let after = try await client().fetchStatus().problems.filter { $0.host == host || $0.host == "web2.example.com" }
+        #expect(after.count == 3)
+        #expect(after.allSatisfy { $0.downtimeDepth == 1 && $0.acknowledged })
+        try await control("/mock/reset")
+    }
+
+    /// A host in the All list (the host check, up) gets a downtime of the host itself.
+    @Test func downtimeOfAHostRowIsAHostDowntime() async throws {
+        try await control("/mock/reset")
+        let hostRow = ServiceProblem(host: host, service: "", severity: .ok)
+        let downtime = try await client().prepareCommand(.downtime, for: [hostRow, ServiceProblem(host: "web2.example.com", service: "", severity: .ok)])
+        #expect(downtime.options == [.hostScope])
+        var input = downtime.defaults
+        input.comment = "Reboot"
+        try await downtime.submit(input)
+        let hosts = try #require(try await statusJSON("hostlist")["hostlist"] as? [String: [String: Any]])
+        #expect(hosts[host]?["scheduled_downtime_depth"] as? Int == 1)
+        #expect(hosts["web2.example.com"]?["scheduled_downtime_depth"] as? Int == 1)
+        let services = try #require(try await statusJSON("servicelist")["servicelist"] as? [String: [String: [String: Any]]])
+        #expect(services[host]?.values.allSatisfy { $0["scheduled_downtime_depth"] as? Int == 0 } == true)
+        try await control("/mock/reset")
+    }
+
+    /// Acknowledging problems on two sources through the model: each source gets its own requests.
+    @MainActor @Test func acknowledgeAcrossSources() async throws {
+        try await control("/mock/reset")
+        try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+        let settings = try SettingsFile.parse("""
+            passwordStorage: file
+            sources:
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+              - url: \(base)
+                username: nagiosadmin
+                password: nagios
+            """)
+        let store = try ServerStore(fileURL: nil, credentials: InMemoryCredentialStore(), initial: settings)
+        let monitor = MonitorModel(store: store)
+        let target = try #require(try await problem("HTTP"))
+        let entries = monitor.servers.map { ProblemEntry(server: $0, problem: target) }
+        await #expect(throws: BackendError.self) { try await monitor.prepareCommand(.downtime, for: entries) }
+        let acknowledge = try await monitor.prepareCommand(.acknowledge, for: entries)
+        #expect(acknowledge.problems.count == 2)
+        try await acknowledge.submit(CommandInput(author: "x", comment: "Both"))
+        #expect(try await problem("HTTP")?.acknowledged == true)
+        try await control("/mock/reset")
+    }
+
     /// An already acknowledged problem doesn't offer "also acknowledge".
     @Test func acknowledgedProblemOffersNoSecondAcknowledgement() async throws {
         try await control("/mock/reset")

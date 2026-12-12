@@ -183,32 +183,54 @@ public struct NagiosClient: MonitorBackend {
         return try NagiosHTML.relatedURL(html: try await page(request(url: url)), pageURL: url)
     }
 
-    /// Fetches the command forms. Their CSRF token and cookie are what make the later `submit` acceptable to Nagios.
-    /// For a downtime it also fetches the forms behind the options (host and services, also acknowledge); an
-    /// option whose form doesn't come back is simply not offered. The forms are fetched one after the other: on
-    /// Nagios 4.5.12+ the first answer sets the CSRF cookie, and later requests have to carry it to get the same token.
     public func prepareCommand(_ kind: CommandKind, for problem: ServiceProblem) async throws -> any PreparedCommand {
-        let acknowledge = NagiosCommand.acknowledge(problem), ownDowntime = NagiosCommand.downtime(problem)
-        let main = kind == .acknowledge ? acknowledge : ownDowntime
-        guard let form = try await form(main, for: problem) else {
-            throw BackendError("Nagios did not return the expected command form. Check your command permissions in the browser.")
+        try await prepareCommand(kind, for: [problem])
+    }
+
+    /// Fetches the command forms, for each problem. Their CSRF token and cookie are what make the later `submit`
+    /// acceptable to Nagios. For a downtime it also fetches the forms behind the options (each host with its
+    /// services, also acknowledge); an option whose forms don't all come back is simply not offered. The forms are
+    /// fetched one after the other: on Nagios 4.5.12+ the first answer sets the CSRF cookie, and later requests have
+    /// to carry it to get the same token.
+    public func prepareCommand(_ kind: CommandKind, for problems: [ServiceProblem]) async throws -> any PreparedCommand {
+        guard let first = problems.first else { throw BackendError("There is nothing to send the command for.") }
+        var forms: [NagiosFormKey: NagiosForm] = [:]
+        for problem in problems {
+            let main = kind == .acknowledge ? NagiosCommand.acknowledge(problem) : .downtime(problem)
+            let key = NagiosFormKey(main, problem)
+            guard forms[key] == nil else { continue }
+            guard let form = try await form(main, for: problem) else {
+                let which = problems.count > 1 ? " for \(problem.host)\(problem.service.isEmpty ? "" : "/\(problem.service)")" : ""
+                throw BackendError("Nagios did not return the expected command form\(which). Check your command permissions in the browser.")
+            }
+            forms[key] = form
         }
-        var forms = [main: form]
+        let acknowledgements = problems.filter(\.canAcknowledge)
+        var options: CommandOptions = []
         if kind == .downtime {
             // Optional: a failure here only hides the option.
-            for extra in [NagiosCommand.hostDowntime, .hostServicesDowntime] + (problem.acknowledged ? [] : [acknowledge])
-            where forms[extra] == nil {
-                forms[extra] = try? await self.form(extra, for: problem)
+            var hostScope = true
+            for problem in problems.uniqued(by: \.host) {
+                for command in [NagiosCommand.hostDowntime, .hostServicesDowntime] where forms[NagiosFormKey(command, problem)] == nil {
+                    if let form = try? await self.form(command, for: problem) { forms[NagiosFormKey(command, problem)] = form } else { hostScope = false }
+                }
             }
+            var alsoAcknowledge = !acknowledgements.isEmpty
+            for problem in acknowledgements {
+                let key = NagiosFormKey(.acknowledge(problem), problem)
+                if forms[key] == nil {
+                    if let form = try? await self.form(.acknowledge(problem), for: problem) { forms[key] = form } else { alsoAcknowledge = false }
+                }
+            }
+            if hostScope { options.insert(.hostScope) }
+            if alsoAcknowledge { options.insert(.alsoAcknowledge) }
         }
-        var options: CommandOptions = []
-        if forms[.hostDowntime] != nil, forms[.hostServicesDowntime] != nil { options.insert(.hostScope) }
-        if kind == .downtime, forms[acknowledge] != nil { options.insert(.alsoAcknowledge) }
+        let form = forms[NagiosFormKey(kind == .acknowledge ? .acknowledge(first) : .downtime(first), first)]!
         let defaults = CommandInput(author: form["com_author"].flatMap { $0.isEmpty ? nil : $0 } ?? username,
                                     start: form["start_time"] ?? "", end: form["end_time"] ?? "",
                                     alsoAcknowledge: options.contains(.alsoAcknowledge))
         let notations = NagiosDateNotation.candidates(prefilledStart: defaults.start, prefilledEnd: defaults.end)
-        return NagiosPreparedCommand(kind: kind, problem: problem, defaults: defaults, options: options, forms: forms,
+        return NagiosPreparedCommand(kind: kind, problems: problems, defaults: defaults, options: options, forms: forms,
                                      notations: notations, client: self)
     }
 
@@ -387,12 +409,25 @@ private struct NagiosForm: Sendable {
     subscript(name: String) -> String? { inputs[name] }
 }
 
+/// Which form: the command and what it names. A host command is the same form for every check on the host.
+private struct NagiosFormKey: Hashable, Sendable {
+    var command: NagiosCommand
+    var host: String
+    var service: String?
+
+    init(_ command: NagiosCommand, _ problem: ServiceProblem) {
+        self.command = command
+        host = problem.host
+        service = command.hasService ? problem.service : nil
+    }
+}
+
 private struct NagiosPreparedCommand: PreparedCommand {
     let kind: CommandKind
-    let problem: ServiceProblem
+    let problems: [ServiceProblem]
     let defaults: CommandInput
     let options: CommandOptions
-    let forms: [NagiosCommand: NagiosForm]
+    let forms: [NagiosFormKey: NagiosForm]
     /// The date notations the server may be using, for the presets.
     let notations: [NagiosDateNotation]
     let client: NagiosClient
@@ -401,30 +436,35 @@ private struct NagiosPreparedCommand: PreparedCommand {
         kind == .downtime ? NagiosDateNotation.end(for: preset, from: start, candidates: notations) : nil
     }
 
-    /// The requests `input` asks for, in the order they are sent, each with its POST body.
-    private func steps(_ input: CommandInput) throws -> [(command: NagiosCommand, body: Data)] {
-        var commands: [NagiosCommand]
-        let acknowledge = NagiosCommand.acknowledge(problem)
+    /// The requests `input` asks for, in the order they are sent, each with its POST body: the downtimes first (per
+    /// host: the host, then its services), then the acknowledgements. A host is scheduled only once, however many
+    /// of its checks are selected.
+    private func steps(_ input: CommandInput) throws -> [(command: NagiosCommand, problem: ServiceProblem, body: Data)] {
+        var commands: [(command: NagiosCommand, problem: ServiceProblem)]
         switch kind {
         case .acknowledge:
-            commands = [acknowledge]
+            commands = problems.map { (.acknowledge($0), $0) }
         case .downtime:
             if input.scope == .hostAndServices {
                 guard options.contains(.hostScope) else { throw BackendError("Nagios does not allow a downtime for this host.") }
-                commands = [.hostDowntime, .hostServicesDowntime]
+                commands = problems.uniqued(by: \.host).flatMap { [(NagiosCommand.hostDowntime, $0), (.hostServicesDowntime, $0)] }
             } else {
-                commands = [NagiosCommand.downtime(problem)]
+                commands = problems.map { (.downtime($0), $0) }
             }
             if input.alsoAcknowledge {
                 guard options.contains(.alsoAcknowledge) else { throw BackendError("Nagios does not allow acknowledging this problem.") }
-                commands.append(acknowledge)
+                commands += problems.filter(\.canAcknowledge).map { (.acknowledge($0), $0) }
             }
         }
-        return try commands.map { command in
+        var seen = Set<NagiosFormKey>()
+        return try commands.filter { seen.insert(NagiosFormKey($0.command, $0.problem)).inserted }.map { command, problem in
             // The acknowledgement that comes with a downtime doesn't notify: the downtime is the news.
             let stepInput = kind == .downtime && !command.isDowntime
                 ? CommandInput(author: input.author, comment: input.comment) : input
-            return (command, try NagiosCommandForm.body(command, problem: problem, input: stepInput, form: forms[command]!.inputs))
+            guard let form = forms[NagiosFormKey(command, problem)] else {
+                throw BackendError("Nagios did not return the expected command form. Check your command permissions in the browser.")
+            }
+            return (command, problem, try NagiosCommandForm.body(command, problem: problem, input: stepInput, form: form.inputs))
         }
     }
 
@@ -436,15 +476,17 @@ private struct NagiosPreparedCommand: PreparedCommand {
     /// travels along. Stops at the first request Nagios doesn't confirm.
     func submit(_ input: CommandInput) async throws {
         let steps = try steps(input)
+        let named = problems.count > 1
+        func label(_ step: (command: NagiosCommand, problem: ServiceProblem, body: Data)) -> String {
+            step.command.label(for: step.problem, named: named)
+        }
         for (index, step) in steps.enumerated() {
             do {
-                try await client.commit(step.body, formRequest: forms[step.command]!.request)
+                try await client.commit(step.body, formRequest: forms[NagiosFormKey(step.command, step.problem)]!.request)
             } catch where steps.count > 1 {
                 if index == 0 { throw error }
-                throw CommandSequenceError(accepted: steps[..<index].map { $0.command.label(for: problem) },
-                                           failed: step.command.label(for: problem),
-                                           notSent: steps[(index + 1)...].map { $0.command.label(for: problem) },
-                                           reason: error.localizedDescription)
+                throw CommandSequenceError(accepted: steps[..<index].map(label), failed: label(step),
+                                           notSent: steps[(index + 1)...].map(label), reason: error.localizedDescription)
             }
         }
     }
