@@ -34,6 +34,7 @@
 		C3AE79B7153D0E460269CCAF /* SourceStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDC8A7198BD02E869DC6867C /* SourceStatusView.swift */; platformFilters = (macos, ); };
 		D010D679D247C02694A7B3EE /* PollyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC2FAB90B0B60484B906A00 /* PollyApp.swift */; };
 		EC5F3F0EC120BBEC4B69F976 /* MenuBarIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 922DC996571A754701F1C24C /* MenuBarIcon.swift */; platformFilters = (macos, ); };
+		EF58F216C34E7B63D5D144D1 /* BatchCommandView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6675809D5AC5D4F93D4998 /* BatchCommandView.swift */; platformFilters = (macos, ); };
 		FAAFAE346268B1B7809C42D6 /* ServerFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3994B22C3BB7A22D05A67B6 /* ServerFormView.swift */; platformFilters = (ios, ); };
 		FB7FFB42C441510EADB15E98 /* MCPPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85441A2BDD8A71DD786E5683 /* MCPPane.swift */; platformFilters = (macos, ); };
 		FC49AAEDAFDC426CB7CF5190 /* ProblemsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 080314FCE6787B83F66412F2 /* ProblemsScreen.swift */; platformFilters = (ios, ); };
@@ -44,6 +45,7 @@
 		11700E86BF60A2935A2B0639 /* WhatsNewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewView.swift; sourceTree = "<group>"; };
 		1557307A982CF826FC5F3E02 /* CHANGELOG.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CHANGELOG.md; sourceTree = "<group>"; };
 		1788649AD8663118B787D349 /* PhoneProblemDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneProblemDetail.swift; sourceTree = "<group>"; };
+		1A6675809D5AC5D4F93D4998 /* BatchCommandView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchCommandView.swift; sourceTree = "<group>"; };
 		1D1A3900AF7542B852886F12 /* DockIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockIcon.swift; sourceTree = "<group>"; };
 		1D91E0CA2C4C2450C1FF6691 /* MenuBarContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarContentView.swift; sourceTree = "<group>"; };
 		206F8CFFD8766B27EB430DBF /* ServersScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServersScreen.swift; sourceTree = "<group>"; };
@@ -136,6 +138,7 @@
 		A1D681F81E1A9E7605BBD992 /* macOS */ = {
 			isa = PBXGroup;
 			children = (
+				1A6675809D5AC5D4F93D4998 /* BatchCommandView.swift */,
 				1D1A3900AF7542B852886F12 /* DockIcon.swift */,
 				6C30BA6477FD85ACA02FECD3 /* HostPopover.swift */,
 				CBD9B76E2F047D7C35BF2BAB /* HoverPopover.swift */,
@@ -264,6 +267,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EF58F216C34E7B63D5D144D1 /* BatchCommandView.swift in Sources */,
 				829E409BF4448BA863387845 /* CommandFormView.swift in Sources */,
 				05BCEFECAF8A04F87391D2F5 /* DidYouKnowView.swift in Sources */,
 				3795C88B3DFC5ED95812685E /* DockIcon.swift in Sources */,

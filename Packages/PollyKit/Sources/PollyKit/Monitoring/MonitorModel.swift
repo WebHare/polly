@@ -382,6 +382,22 @@ public final class MonitorModel {
         refreshAfterRecheck([entry])
     }
 
+    /// One form for acknowledging or scheduling downtime for several rows, fetched per source. Reads the passwords of
+    /// their sources. A downtime takes times in the server's own notation and time zone, so it is for one source only.
+    public func prepareCommand(_ kind: CommandKind, for entries: [ProblemEntry]) async throws -> any PreparedCommand {
+        let sources = entries.map(\.server).uniqued(by: \.id)
+        guard !sources.isEmpty else { throw BackendError("There is nothing to send the command for.") }
+        if kind == .downtime, sources.count > 1 {
+            throw BackendError("Schedule downtime for one source at a time: each server has its own time zone and date notation.")
+        }
+        var parts: [CombinedCommand.Part] = []
+        for server in sources {
+            let problems = entries.filter { $0.server.id == server.id }.map(\.problem)
+            parts.append(.init(source: server.name, command: try await backend(for: server).prepareCommand(kind, for: problems)))
+        }
+        return parts.count == 1 ? parts[0].command : CombinedCommand(kind: kind, parts: parts)
+    }
+
     /// Whether a check can be rechecked now: its source supports it and no recheck of it is on its way.
     public func canRecheck(_ entry: ProblemEntry) -> Bool {
         entry.server.kind.capabilities.contains(.recheck) && rechecks[entry.id] == nil
@@ -615,6 +631,11 @@ public final class MonitorModel {
     public func webSnapshot(now: Date = .now, redactions: [String] = []) -> WebSnapshot {
         WebSnapshot(servers: servers, states: states, lastAttempts: lastAttempts, lastSuccesses: lastSuccesses,
                     nextPollAt: nextPollAt, now: now, redactions: redactions, filter: problemFilter)
+    }
+
+    /// Refreshes the source of each of these rows once, e.g. after a command for all of them.
+    public func refreshSources(of entries: [ProblemEntry]) async {
+        for server in entries.map(\.server).uniqued(by: \.id) { await refresh(server) }
     }
 
     public func refresh(_ server: NagiosServer) async {

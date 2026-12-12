@@ -86,6 +86,13 @@ public struct ServiceProblem: Identifiable, Hashable, Sendable {
 
     public var isHost: Bool { hostState != nil }
 
+    /// The host check itself: a host problem, or a host row of the All list while the host is up.
+    public var isHostCheck: Bool { isHost || (service.isEmpty && itemID == nil) }
+
+    /// Whether there is a problem to acknowledge: not OK and not acknowledged yet. A host that is up has nothing to
+    /// acknowledge, also when one of its services fails.
+    public var canAcknowledge: Bool { !acknowledged && severity != .ok && (isHost || !isHostCheck) }
+
     /// "DOWN" / "UNREACHABLE" for the status pill of a host problem; nil for a service, which shows its severity.
     public var stateLabel: String? { hostState?.rawValue.uppercased() }
 

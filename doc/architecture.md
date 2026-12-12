@@ -124,6 +124,10 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
   Nagios: its form); nothing changes on the server until `submit`, and a submit is never retried.
   `recheck` has nothing for the user to fill in, so it fetches the form and posts it once in one call, like
   `setNotificationsEnabled`.
+  - `prepareCommand(_:for: [ServiceProblem])` prepares one command for several problems of a source; Nagios
+    fetches every form first (each host form once) and sends one request per problem, or per host for "host and
+    its services". `MonitorModel.prepareCommand(_:for: [ProblemEntry])` splits a selection per source and, for an
+    acknowledgement on several sources, submits them one source after the other (`CombinedCommand`).
 - **`BackendKind.capabilities` says what a type supports without creating a backend** (which reads the
   password), so a context menu can offer Recheck for every row. A test keeps it equal to each backend's own
   `capabilities`.

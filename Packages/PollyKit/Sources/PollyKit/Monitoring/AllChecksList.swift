@@ -93,11 +93,18 @@ public struct HostChecks: Identifiable, Sendable {
     public var worst: Severity
     /// "Host down · 1 critical · 1 warning · 2 OK", about all its checks.
     public var summary: String
+    /// Whether the host check itself is acknowledged or in downtime.
+    public var hostAcknowledged = false
+    public var hostDowntimeDepth = 0
     public var id: String { "\(server.id)/\(name)" }
 
-    /// The host itself as a host check: what its context menu, its details and a recheck of the host work on.
+    /// The host itself as a host check: what its context menu, its details and a recheck of the host work on. A host
+    /// that is down or unreachable is a host problem, so acknowledging it acknowledges the host.
     public var entry: ProblemEntry {
-        ProblemEntry(server: server, problem: ServiceProblem(host: name, service: "", severity: worst))
+        let state: HostState? = hostState == .down ? .down : hostState == .unreachable ? .unreachable : nil
+        return ProblemEntry(server: server, problem: ServiceProblem(host: name, service: "", severity: worst,
+                                                                    acknowledged: hostAcknowledged,
+                                                                    downtimeDepth: hostDowntimeDepth, hostState: state))
     }
 }
 
@@ -166,17 +173,24 @@ public struct AllChecksList: Sendable {
             HostChecks.Row(entry: ProblemEntry(server: server, problem: ServiceProblem(check: check, host: detail.name)),
                            state: check.state)
         }
-        return make(server: server, name: detail.name, hostState: detail.host.state, rows: rows)
+        var host = make(server: server, name: detail.name, hostState: detail.host.state, rows: rows)
+        host.hostAcknowledged = detail.host.acknowledged
+        host.hostDowntimeDepth = detail.host.downtimeDepth
+        return host
     }
 
     /// The hosts of a source that only reports what is wrong: a host problem becomes the host's state.
     private static func hosts(problems: [ServiceProblem], server: NagiosServer) -> [HostChecks] {
         Dictionary(grouping: problems, by: \.host).map { name, problems in
-            let hostState: CheckState? = problems.first(where: \.isHost).map { $0.hostState == .down ? .down : .unreachable }
+            let hostProblem = problems.first(where: \.isHost)
+            let hostState: CheckState? = hostProblem.map { $0.hostState == .down ? .down : .unreachable }
             let rows = problems.filter { !$0.isHost }.map {
                 HostChecks.Row(entry: ProblemEntry(server: server, problem: $0), state: CheckState($0.severity))
             }
-            return make(server: server, name: name, hostState: hostState, rows: rows)
+            var host = make(server: server, name: name, hostState: hostState, rows: rows)
+            host.hostAcknowledged = hostProblem?.acknowledged ?? false
+            host.hostDowntimeDepth = hostProblem?.downtimeDepth ?? 0
+            return host
         }
     }
 

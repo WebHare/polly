@@ -93,6 +93,8 @@ private struct PopoverContent: View {
     @State private var hover = HoverPopovers()
     /// The form to open with the detail, when the popover's Acknowledge or downtime button opened it.
     @State private var selectedCommand: CommandKind?
+    /// Acknowledge or downtime for several selected rows, opened from the context menu.
+    @State private var batch: (kind: CommandKind, entries: [ProblemEntry])?
     @State private var recheckFailure: String?
 
     /// Auto-sized list grows with its content up to about a quarter of the screen.
@@ -121,16 +123,22 @@ private struct PopoverContent: View {
                 // A new identity per problem, so stepping resets the form and the fetched capabilities.
                 .id(entries[index].id)
                 .transition(.move(edge: .trailing))
+            } else if let batch {
+                BatchCommandView(kind: batch.kind, entries: batch.entries, backTitle: filter == .all ? "All" : "Problems") {
+                    self.batch = nil
+                }
+                .transition(.move(edge: .trailing))
             } else if let server = monitor.servers.first(where: { $0.id == selectedSourceID }) {
                 SourceDetailView(server: server, capabilities: selectedCapabilities) { selectSource(nil) }
                     .id(server.id)
                     .transition(.move(edge: .trailing))
             } else {
                 overview(summary, allChecks: allChecks, rows: rows)
+                    .environment(\.openCommand) { kind, entries in openCommand(kind, for: entries) }
                     .transition(.move(edge: .leading))
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: selectedID == nil && selectedSourceID == nil)
+        .animation(.easeInOut(duration: 0.22), value: selectedID == nil && selectedSourceID == nil && batch == nil)
         .background(theme.panel)
         .clipped()
         .onChange(of: summary.groups.map(\.severity)) { filter = filter.keeping(in: monitor.summary) }
@@ -163,6 +171,13 @@ private struct PopoverContent: View {
     private func open(_ entry: ProblemEntry, command: CommandKind) {
         select(entry)
         selectedCommand = command
+    }
+
+    /// The context menu's Acknowledge and downtime: the form for the row, or for all the selected rows, in the panel.
+    /// Also for one row, as a host in All has no detail to open it in.
+    private func openCommand(_ kind: CommandKind, for entries: [ProblemEntry]) {
+        hover.dismiss()
+        batch = (kind, entries)
     }
 
     private func selectSource(_ server: NagiosServer?) {

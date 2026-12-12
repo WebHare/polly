@@ -342,7 +342,9 @@ sources that are not paused.
     - When some fail, one alert lists them ("web1/HTTP: …", the first five and how many more); the others still
       count.
   - The context menu of a selected row, when several are selected, has **Recheck N selected** instead of **Recheck
-    now** and **Ignore N hosts…** instead of **Ignore host…** (see [Problem detail](#problem-detail)).
+    now**, **Acknowledge N…** and **Schedule downtime for N…** (see
+    [Acknowledge and downtime](#acknowledge-and-downtime-nagios)) and **Ignore N hosts…** instead of **Ignore
+    host…** (see [Problem detail](#problem-detail)).
   - Choosing another filter clears the selection; a row that is no longer listed (fixed, filtered out, its host
     closed) leaves it.
 - Double-clicking a problem slides the panel to its detail (see [Problem detail](#problem-detail)).
@@ -450,6 +452,12 @@ sources that are not paused.
     - The link is the check's page in Nagios, or the item's own page; a link with a username or password in it
       is left out.
     - Copying never reads the password.
+  - **Acknowledge…** and **Schedule downtime…** (Nagios) open the form for the row (see
+    [Acknowledge and downtime](#acknowledge-and-downtime-nagios)).
+    - On macOS the form slides into the panel; "‹ Problems" (or "‹ All", or Escape) goes back to the list. On iOS it
+      opens as a sheet.
+    - **Acknowledge…** is disabled when there is nothing to acknowledge: already acknowledged, OK, or a host in All
+      that is up.
   - A host in the All list has **Recheck host now**.
   - A row shows a small sign while its recheck is on its way and until the source is refreshed after it.
   - If the recheck fails, an alert says why.
@@ -467,7 +475,23 @@ sources that are not paused.
   - The form asks for author (prefilled by the server, or the username) and a required comment.
   - If the server doesn't return the expected form, the user is told to check their command permissions in the
     browser.
-- A host problem is acknowledged and put in downtime as the host itself, not one of its services.
+- On macOS, several selected rows can be acknowledged or put in downtime with one form, from the context menu of
+  one of them.
+  - **Acknowledge N…** counts the rows that have something to acknowledge; the others are left out. It works
+    across sources: each source gets its own requests, one source after the other.
+  - **Schedule downtime for N…** applies to every selected row of a Nagios source. It works on one source at a
+    time; with rows of several sources it reads "Schedule downtime… (one source at a time)" and is disabled.
+    - Why: start and end are in the server's own notation and time zone, which can differ per source.
+  - The form names the rows ("For 3: web1/HTTP, web1/Load and web2/HTTP", the first five and how many more).
+  - All forms are fetched before the form shows, one after the other; a row whose form doesn't come back stops it
+    with a message naming that row.
+  - **Applies to** offers "Only these N checks" or the hosts of the rows with all their services ("Host web1 and
+    its services" or "Their 2 hosts and all their services"); a host is put in downtime once, however many of its
+    checks are selected.
+  - **Also acknowledge** acknowledges the rows that have something to acknowledge, after all the downtimes.
+  - When a request isn't confirmed, the rest isn't sent, and the message names each part by its check.
+- A host problem, or a host in the All list, is acknowledged and put in downtime as the host itself, not one of
+  its services.
   - **Applies to** then offers "This host only" (the host's own downtime) or the host and all its services.
 - An acknowledgement is sticky: it lasts until the service is OK again, also when a warning turns critical.
   - The user can ask the server to notify its contacts; off by default.
@@ -487,7 +511,7 @@ sources that are not paused.
     - It is disabled when the server doesn't offer the host forms (e.g. no permission for host commands).
   - **Also acknowledge the current problem**: on by default; sends a sticky acknowledgement without notification
     after the downtime.
-    - Not offered when the problem is already acknowledged or the server doesn't offer the acknowledge form.
+    - Not offered when the problem is already acknowledged or OK, or the server doesn't offer the acknowledge form.
   - All forms are fetched when the downtime form opens, one after the other, so nothing is posted before the user
     confirms and the CSRF token stays the same.
 - A command is sent at most once per form and never retried automatically.

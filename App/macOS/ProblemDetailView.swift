@@ -238,7 +238,7 @@ struct ProblemDetailView: View {
                 Button("Acknowledge…") { prepare(.acknowledge) }
                     .buttonStyle(PollyButtonStyle(kind: .primary, vertical: 7, expands: true))
                     // Nothing to acknowledge on a check that is fine; Nagios would ignore it.
-                    .disabled(problem.acknowledged || problem.severity == .ok)
+                    .disabled(!problem.canAcknowledge)
             }
             HStack(spacing: 8) {
                 if capabilities.contains(.commands) {

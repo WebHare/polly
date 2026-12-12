@@ -138,7 +138,8 @@ public struct CommandInput: Equatable, Sendable {
 /// A command form fetched from the server, ready to be filled in. Nothing is sent until `submit`.
 public protocol PreparedCommand: Sendable {
     var kind: CommandKind { get }
-    var problem: ServiceProblem { get }
+    /// What the command is about: one problem, or the rows selected together, in list order.
+    var problems: [ServiceProblem] { get }
     /// Proposed values. `start`/`end` are in the notation and time zone the server itself uses.
     var defaults: CommandInput { get }
     /// What the server offers beyond the basic command.
@@ -154,6 +155,46 @@ public protocol PreparedCommand: Sendable {
 public extension PreparedCommand {
     var options: CommandOptions { [] }
     func end(for preset: DowntimePreset, from start: String) -> String? { nil }
+
+    /// The downtime scope that covers only the selected checks.
+    var ownScopeLabel: String {
+        guard problems.count == 1 else { return "Only these \(problems.count) checks" }
+        return problems[0].isHostCheck ? "This host only" : "This service only"
+    }
+
+    /// The downtime scope that covers the hosts of the selected checks with all their services.
+    var hostScopeLabel: String {
+        let hosts = problems.map(\.host).uniqued()
+        return hosts.count == 1 ? "Host \(hosts[0]) and its services" : "Their \(hosts.count) hosts and all their services"
+    }
+
+    /// "web1/HTTP and web2/Disk" for a command on several checks, the first five and how many more; nil for one.
+    var targetSummary: String? {
+        guard problems.count > 1 else { return nil }
+        let names = problems.map { [$0.host, $0.service].filter { !$0.isEmpty }.joined(separator: "/") }
+        let shown = names.count > 6 ? 5 : names.count
+        return shown < names.count ? "\(names.prefix(shown).joined(separator: ", ")) and \(names.count - shown) more"
+            : "\(names.dropLast().joined(separator: ", ")) and \(names.last!)"
+    }
+
+    /// Why a downtime doesn't offer to acknowledge as well; nil when something can be acknowledged.
+    var acknowledgedNote: String? {
+        guard !problems.contains(where: \.canAcknowledge) else { return nil }
+        return problems.count == 1 && problems[0].acknowledged ? "The problem is already acknowledged." : "There is nothing to acknowledge."
+    }
+}
+
+extension Array {
+    /// The elements in order, leaving out those whose `key` was seen before.
+    func uniqued<Key: Hashable>(by key: (Element) -> Key) -> [Element] {
+        var seen = Set<Key>()
+        return filter { seen.insert(key($0)).inserted }
+    }
+}
+
+extension Array where Element: Hashable {
+    /// The elements in order, each only the first time.
+    func uniqued() -> [Element] { uniqued { $0 } }
 }
 
 /// A command that takes several requests (e.g. a downtime plus an acknowledgement) stopped halfway. The requests
@@ -195,6 +236,8 @@ public protocol MonitorBackend: Sendable {
     func relatedURL(for problem: ServiceProblem) async throws -> URL
     /// Fetches what is needed to send a command, without sending it.
     func prepareCommand(_ kind: CommandKind, for problem: ServiceProblem) async throws -> any PreparedCommand
+    /// One form for several problems of this source: submitting it sends the command for each of them.
+    func prepareCommand(_ kind: CommandKind, for problems: [ServiceProblem]) async throws -> any PreparedCommand
     /// Turns the monitoring system's own notifications to all its contacts on or off. Sent once, never retried;
     /// the change shows in a later `fetchStatus()`.
     func setNotificationsEnabled(_ enabled: Bool) async throws
@@ -221,6 +264,11 @@ public extension MonitorBackend {
 
     func prepareCommand(_ kind: CommandKind, for problem: ServiceProblem) async throws -> any PreparedCommand {
         throw BackendError("Commands are not supported for this source type.")
+    }
+
+    func prepareCommand(_ kind: CommandKind, for problems: [ServiceProblem]) async throws -> any PreparedCommand {
+        guard problems.count == 1 else { throw BackendError("Commands are not supported for this source type.") }
+        return try await prepareCommand(kind, for: problems[0])
     }
 
     func setNotificationsEnabled(_ enabled: Bool) async throws {
