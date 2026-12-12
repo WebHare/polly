@@ -199,10 +199,11 @@ sources that are not paused.
 - **All** lists, per source, its hosts A–Z, each with its worst state and what its checks add up to ("Host
   down · 1 critical · 1 warning · 2 OK").
   - A host's checks are listed worst first, then A–Z, with the first line of their output and their age.
-    - macOS: a host opens and closes in place with a click. iOS: tapping a host opens a screen with its checks.
+    - macOS: a host opens and closes in place with its arrow or a double-click; a single click selects it (see
+      [macOS menu bar](#macos-menu-bar)). iOS: tapping a host opens a screen with its checks.
   - A search field filters on host and check names: a host whose name matches keeps all its checks, other hosts
     only the matching checks. While searching, the matching checks are shown under their host straight away.
-  - Clicking a check, healthy or not, opens it in the problem detail.
+  - Opening a check, healthy or not, shows it in the problem detail (macOS: a double-click; iOS: a tap).
   - Ignored hosts are left out, like everywhere else.
   - Polly only fetches every check while All is chosen: right away, and again with every refresh of a source.
     Choosing another filter (or closing the macOS panel) stops that and forgets them.
@@ -281,12 +282,47 @@ sources that are not paused.
     size is remembered; double-clicking the edge or the corner returns to automatic sizing.
     - Why no button for that: a footer button for something rarely needed took room from Refresh, Settings and Quit.
     - The top and the sides don't resize it: the panel stays attached to the menu bar.
-- Clicking a problem slides the panel to its detail (see [Problem detail](#problem-detail)).
+- Resting the pointer on a problem, a host or check in All, or a source shows its details in a popover beside the
+  panel, without clicking.
+  - A problem or check shows the problem detail (see [Problem detail](#problem-detail)) without the back bar; a
+    host its state, what its checks add up to, its checks worst first (the first 12, then how many more),
+    **Recheck host now** and **Open in Nagios**; a source the source detail without "‹ Back".
+  - It opens after the pointer rests on the row for 0.15 seconds, so moving across the list doesn't flash popovers;
+    with a popover open, entering another row switches to that row right away.
+    - Switching moves the open popover to the new row and shows its details there without animation, resizing at
+      once; only opening and closing animate.
+  - It stays open while the pointer moves from the row onto it, so its buttons and switches can be used; it closes
+    0.15 seconds after the pointer has left both.
+    - Caveat: moving to the popover across other rows switches it to the last row crossed; move straight sideways
+      onto it.
+  - The popover is at most half the screen high: a long check output scrolls within it.
+  - **Acknowledge…** and **Schedule downtime…** in the popover slide the panel to the problem's detail with the form
+    open, as the form needs typing.
+  - Hovering never reads the password: what the popover offers follows from the source type, and an action reads
+    the password when it is used.
+  - Clicking elsewhere closes it; it opens again when the pointer enters a row.
+- Rows of the problem list and the All list can be selected, as in a macOS list, to recheck them together.
+  - A click selects one row; clicking the only selected row again clears the selection. Command-click adds or
+    removes a row, Shift-click adds the rows from the last row clicked without Shift.
+    - Why clicking a selected row clears it: the panel has no empty space to click to clear the selection.
+  - A selected host in All stands for the host check, so rechecking it rechecks the host.
+  - While rows are selected, a bar below the list says how many and has **Clear** and **Recheck N**, where N is the
+    number of selected rows whose source can recheck (Nagios) and that aren't being rechecked already.
+    - Recheck sends each check once, one after the other, never retried; each row shows its own recheck sign. Each
+      source is refreshed once, a few seconds after its rechecks.
+    - When some fail, one alert lists them ("web1/HTTP: …", the first five and how many more); the others still
+      count.
+  - The context menu of a selected row, when several are selected, has **Recheck N selected** instead of **Recheck
+    now** and **Ignore N hosts…** instead of **Ignore host…** (see [Problem detail](#problem-detail)).
+  - Choosing another filter clears the selection; a row that is no longer listed (fixed, filtered out, its host
+    closed) leaves it.
+- Double-clicking a problem slides the panel to its detail (see [Problem detail](#problem-detail)).
   - "‹ Problems" (or Escape) goes back; "2 of 6" with up/down buttons (or the arrow keys) steps through the
     problems the filter shows without going back.
   - A check opened from All says "‹ All" and steps through the checks of the All list (as searched).
   - Why in the panel, not a window: the menu bar panel closes as soon as it loses focus.
-- Clicking a source slides the panel to the source detail; "‹ Back" (or Escape) goes back.
+- Clicking a source slides the panel to the source detail; "‹ Back" (or Escape) goes back. Sources can't be
+  selected.
   - It shows the source's name, type, URL, state line, when Polly last refreshed it ("14 s ago", or "Failed
     1 min ago · last answer 10 min ago") and when it refreshes next.
   - **Check in Polly** pauses or resumes the source (see [Sources](#sources)).
@@ -362,12 +398,32 @@ sources that are not paused.
   - **Open in browser** (feed): the item's own page, or the feed's page when the item has none.
   - **Related link**: the action or notes link configured for the check.
   - If the password can't be read, the detail says why instead of showing no actions.
-- The password is only read when a problem is opened.
+- The password is only read when a problem is opened in the panel or one of its actions is used; never on hover.
 - The context menu of a problem or check row (right-click on macOS, long press on iOS) has **Recheck now**
-  (Nagios) and **Ignore host**.
+  (Nagios), a group of Copy items and **Ignore host**.
+  - The Copy items form their own group, with a divider before and after them.
+  - On macOS, on a row that is one of several selected rows, they copy every selected row, in list order, each on
+    a line of its own ("Copy 3 names", "Copy error messages", "Copy full details of 3").
+    - Rows without output add nothing to the error messages; the full details of the rows are separated by an
+      empty line, as each takes several lines.
+  - **Copy name** copies "host/service", or just the host for a host problem (for a feed: "group/item").
+  - **Copy error message** copies the check's full output, all lines; for a host without output "Host down" or
+    "Host unreachable". It is disabled when there is no output.
+  - **Copy full details** copies the name, state (with attempt, acknowledged and in downtime), source, since, last
+    and next check, due date, the source's extra fields, the links and then the full output; lines without a value
+    are left out.
+    - Times include their UTC offset, so the text stays right when pasted for someone in another time zone.
+    - The link is the check's page in Nagios, or the item's own page; a link with a username or password in it
+      is left out.
+    - Copying never reads the password.
   - A host in the All list has **Recheck host now**.
   - A row shows a small sign while its recheck is on its way and until the source is refreshed after it.
   - If the recheck fails, an alert says why.
+  - **Ignore host…** asks for confirmation first ("Ignore web1?", saying that Polly hides its problems on that source
+    and stops notifying, and where to restore it); only **Ignore** in that question ignores the host.
+    - Why: one misplaced click used to hide a host's problems straight away, which is easy to miss afterwards.
+    - On macOS, on a row that is one of several selected rows, it is **Ignore N hosts…** and ignores the host of every
+      selected row, each once per source; the question names the first five hosts and how many more.
 
 ## Acknowledge and downtime (Nagios)
 

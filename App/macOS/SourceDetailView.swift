@@ -5,7 +5,8 @@ import SwiftUI
 /// monitoring system's own notification switch.
 struct SourceDetailView: View {
     let server: NagiosServer
-    let back: () -> Void
+    /// Nil in the hover popover, which has no bar to go back with.
+    let back: (() -> Void)?
     /// Known before the view appears, so the switch slides in with the rest of the detail.
     private let capabilities: BackendCapabilities
 
@@ -15,7 +16,7 @@ struct SourceDetailView: View {
     @State private var working = false
     @State private var message: String?
 
-    init(server: NagiosServer, capabilities: Result<BackendCapabilities, any Error>, back: @escaping () -> Void) {
+    init(server: NagiosServer, capabilities: Result<BackendCapabilities, any Error>, back: (() -> Void)?) {
         self.server = server
         self.back = back
         switch capabilities {
@@ -30,14 +31,16 @@ struct SourceDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 0) {
-                Button("‹ Back", action: back)
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(PollyLinkStyle())
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                theme.divider.frame(height: 1)
+            if let back {
+                VStack(spacing: 0) {
+                    Button("‹ Back", action: back)
+                        .keyboardShortcut(.cancelAction)
+                        .buttonStyle(PollyLinkStyle())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    theme.divider.frame(height: 1)
+                }
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let detail = monitor.sourceDetail(for: server, now: context.date)
@@ -59,7 +62,7 @@ struct SourceDetailView: View {
                 .padding(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
             }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxHeight: back == nil ? nil : .infinity, alignment: .top)
     }
 
     private func summary(_ detail: SourceDetail, now: Date) -> some View {

@@ -94,6 +94,11 @@ public struct HostChecks: Identifiable, Sendable {
     /// "Host down · 1 critical · 1 warning · 2 OK", about all its checks.
     public var summary: String
     public var id: String { "\(server.id)/\(name)" }
+
+    /// The host itself as a host check: what its context menu, its details and a recheck of the host work on.
+    public var entry: ProblemEntry {
+        ProblemEntry(server: server, problem: ServiceProblem(host: name, service: "", severity: worst))
+    }
 }
 
 /// Every check of every source, per source and host, for the All filter. Hosts run A–Z, their checks worst first
@@ -148,6 +153,11 @@ public struct AllChecksList: Sendable {
 
     /// Every row in display order.
     public var entries: [ProblemEntry] { sections.flatMap { $0.hosts.flatMap { $0.rows.map(\.entry) } } }
+
+    /// The rows the list shows, in order, for selecting them: each host, followed by its checks when it is open.
+    public func visibleRows(open: (HostChecks) -> Bool) -> [ProblemEntry] {
+        sections.flatMap { $0.hosts.flatMap { [$0.entry] + (open($0) ? $0.rows.map(\.entry) : []) } }
+    }
 
     public var checkCount: Int { sections.reduce(0) { $0 + $1.hosts.reduce(0) { $0 + $1.rows.count } } }
 
