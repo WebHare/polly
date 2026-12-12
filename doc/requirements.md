@@ -160,6 +160,11 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - "170 hosts, 1 down · 714 services, 1 crit, 3 warn", or "48 hosts up · 216 services OK" when all is well.
     - Each problem count ("1 down", "1 crit", "3 warn", "2 unknown") has a small status icon in front of it
       and is written in its status color.
+    - The problem counts follow the Alerts filters, like the overview: a host or service it leaves out (in
+      downtime, acknowledged, soft, or a service on a host that is down) is not counted as a problem, but as up
+      or OK, so the totals stay what the source reports.
+      - Why: a source line saying "1 down" while the overview lists nothing looks like a missing problem.
+      - The same goes for the counts in the MCP `list_sources` tool and the public status.
   - "Unreachable · <error>" in red when it can't be read; its URL while it is loading for the first time.
 - The icon in front of a source only says whether Polly can reach it: a green check when it answers,
   a red error icon when it can't be reached, a pause icon when it is paused, a minus icon when it is disabled,

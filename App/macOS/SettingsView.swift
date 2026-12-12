@@ -237,7 +237,7 @@ private struct ServersPane: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(server.name).fontWeight(.semibold)
                             + Text(" · \(server.kind.displayName)").foregroundStyle(theme.faint)
-                        ServerLineText(server: server, state: monitor.states[server.id])
+                        ServerLineText(server: server, state: monitor.states[server.id], filter: monitor.problemFilter)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

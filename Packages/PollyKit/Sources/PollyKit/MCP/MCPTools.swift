@@ -117,7 +117,9 @@ public struct MCPTools: MCPToolProvider {
                 entry["state"] = "paused"
             } else {
                 switch source.states[server.id] {
-                case .ok(let status):
+                case .ok(let reported):
+                    // The counts leave out what list_problems leaves out.
+                    let status = reported.applying(source.problemFilter)
                     entry["state"] = "ok"
                     success = status.fetchedAt
                     entry["problems"] = JSONValue(status.problems.count)

@@ -437,7 +437,7 @@ private struct PopoverContent: View {
                 .padding(EdgeInsets(top: 6, leading: 8, bottom: 4, trailing: 8))
             // Disabled sources are left out; paused ones say so in their line.
             ForEach(monitor.enabledServers) { server in
-                SourceRow(server: server, state: monitor.states[server.id]) { selectSource(server) }
+                SourceRow(server: server, state: monitor.states[server.id], filter: monitor.problemFilter) { selectSource(server) }
                     .hoverPopover(id: "source/\(server.id)", hover: hover) {
                         SourceDetailView(server: server, capabilities: .success(server.kind.capabilities), back: nil)
                     }
@@ -547,6 +547,7 @@ enum PollyLinks {
 private struct SourceRow: View {
     let server: NagiosServer
     let state: MonitorModel.ServerState?
+    let filter: ProblemFilter
     let open: () -> Void
     @Environment(\.pollyTheme) private var theme
     @State private var hovered = false
@@ -558,7 +559,7 @@ private struct SourceRow: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(server.name).fontWeight(.semibold) + Text("  \(server.kind.displayName)").foregroundStyle(theme.faint)
-                    ServerLineText(server: server, state: state)
+                    ServerLineText(server: server, state: state, filter: filter)
                         .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

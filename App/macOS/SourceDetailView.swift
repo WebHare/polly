@@ -79,7 +79,7 @@ struct SourceDetailView: View {
                         .textSelection(.enabled)
                 }
             }
-            ServerLineText(server: server, state: monitor.states[server.id])
+            ServerLineText(server: server, state: monitor.states[server.id], filter: monitor.problemFilter)
                 .fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                 GridRow {

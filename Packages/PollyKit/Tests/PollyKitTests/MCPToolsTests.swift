@@ -88,7 +88,10 @@ struct MCPToolsTests {
         #expect(list.map { $0["state"]?.string } == ["ok", "checking", "paused", "unreachable"])
         #expect(list[0]["type"] == "nagios")
         #expect(list[0]["hostsDown"] == 1)
-        #expect(list[0]["problems"] == 3)
+        // The services on a host that is down are left out, as in the overview.
+        #expect(list[0]["problems"] == 2)
+        #expect(list[0]["servicesCritical"] == 0)
+        #expect(list[0]["services"] == 42)
         #expect(list[0]["supportsGetHost"] == true)
         #expect(list[0]["lastSuccess"] == JSONValue(now - 30))
         #expect(list[3]["error"] == "Connection refused")
