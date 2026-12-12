@@ -18,9 +18,16 @@ public struct ProblemChanges: Equatable, Sendable {
 public enum NotificationPolicy {
     /// `previous == nil` means this is the first result (the baseline), which never notifies.
     /// With `hideServicesOnDownHosts`, a host that is down is the news and what happens to its services is not.
+    /// With `hideSoftStates`, a problem is news once the last retry confirms it.
     public static func changes(previous: [ServiceProblem]?, current: [ServiceProblem],
-                               hideServicesOnDownHosts: Bool = true) -> ProblemChanges {
-        guard let previous else { return ProblemChanges() }
+                               filter: ProblemFilter = ProblemFilter()) -> ProblemChanges {
+        guard var previous else { return ProblemChanges() }
+        var current = current
+        if filter.hideSoftStates {
+            previous.removeAll(where: \.isSoft)
+            current.removeAll(where: \.isSoft)
+        }
+        let hideServicesOnDownHosts = filter.hideServicesOnDownHosts
         let old = Dictionary(previous.map { ($0.id, $0.severity) }, uniquingKeysWith: { first, _ in first })
         let currentIDs = Set(current.map(\.id))
         let down = hideServicesOnDownHosts ? current.downHosts : []

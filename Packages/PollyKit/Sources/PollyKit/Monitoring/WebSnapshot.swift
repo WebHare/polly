@@ -59,7 +59,7 @@ public struct WebSnapshot: Codable, Sendable {
     @MainActor
     public init(servers: [NagiosServer], states: [UUID: MonitorModel.ServerState],
                 lastAttempts: [UUID: Date] = [:], lastSuccesses: [UUID: Date] = [:],
-                nextPollAt: Date? = nil, now: Date = .now, redactions: [String] = [], hideServicesOnDownHosts: Bool = true) {
+                nextPollAt: Date? = nil, now: Date = .now, redactions: [String] = [], filter: ProblemFilter = ProblemFilter()) {
         func clean(_ text: String) -> String {
             redactions.filter { !$0.isEmpty }.reduce(text) { $0.replacingOccurrences(of: $1, with: "[redacted]") }
         }
@@ -67,7 +67,7 @@ public struct WebSnapshot: Codable, Sendable {
         let freshnessLimit: TimeInterval = 150
         staleAfterSeconds = freshnessLimit
         self.nextPollAt = nextPollAt
-        let summary = MonitorSummary(servers: servers, states: states, hideServicesOnDownHosts: hideServicesOnDownHosts)
+        let summary = MonitorSummary(servers: servers, states: states, filter: filter)
         // Disabled sources are left out as if they weren't configured; paused ones are listed but not counted.
         let servers = servers.filter(\.enabled)
         let active = servers.filter(\.isActive)

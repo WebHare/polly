@@ -8,7 +8,7 @@ public protocol MCPStatusSource: AnyObject, Sendable {
     var states: [UUID: MonitorModel.ServerState] { get }
     var lastAttempts: [UUID: Date] { get }
     var lastSuccesses: [UUID: Date] { get }
-    var hideServicesOnDownHosts: Bool { get }
+    var problemFilter: ProblemFilter { get }
     func backend(for server: NagiosServer) throws -> any MonitorBackend
     /// Passwords and tokens that must never reach the assistant.
     func mcpSecrets() -> [String]
@@ -148,8 +148,7 @@ public struct MCPTools: MCPToolProvider {
     @MainActor private func listProblems(_ arguments: [String: JSONValue]) throws -> JSONValue {
         let now = now()
         let servers = try arguments["source"]?.string.map { [try resolve($0)] } ?? source.servers
-        let summary = MonitorSummary(servers: servers, states: source.states,
-                                     hideServicesOnDownHosts: source.hideServicesOnDownHosts)
+        let summary = MonitorSummary(servers: servers, states: source.states, filter: source.problemFilter)
         let problems = summary.groups.flatMap(\.entries).map { entry in
             var value = Self.describe(entry.problem, now: now)
             value["source"] = .string(entry.server.name)

@@ -166,23 +166,12 @@ struct ProblemDetailView: View {
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-                    GridRow {
-                        fact("Duration", problem.since.map { since in
-                            "\(DurationFormatting.short(context.date.timeIntervalSince(since))) · since \(Self.clock(since))"
-                        })
-                        fact("Last check", problem.lastCheck.map { DurationFormatting.ago(context.date.timeIntervalSince($0)) })
-                    }
-                    GridRow {
-                        fact("Next check", problem.nextCheck.map { DurationFormatting.until($0.timeIntervalSince(context.date)) })
-                        // Polly keeps no record of what it notified about.
-                        fact("Notified", "You · 09:21 push", placeholder: true)
-                    }
-                    let extras = extraFacts(now: context.date)
-                    ForEach(Array(stride(from: 0, to: extras.count, by: 2)), id: \.self) { index in
+                    let facts = facts(now: context.date)
+                    ForEach(Array(stride(from: 0, to: facts.count, by: 2)), id: \.self) { index in
                         GridRow {
-                            fact(extras[index].label, extras[index].value)
-                            if index + 1 < extras.count {
-                                fact(extras[index + 1].label, extras[index + 1].value)
+                            fact(facts[index].label, facts[index].value)
+                            if index + 1 < facts.count {
+                                fact(facts[index + 1].label, facts[index + 1].value)
                             }
                         }
                     }
@@ -214,19 +203,21 @@ struct ProblemDetailView: View {
         return max(100, half - restHeight)
     }
 
-    /// The deadline and the source's own facts about the problem, if it reports any.
-    private func extraFacts(now: Date) -> [ProblemField] {
+    /// The times of the check, then the deadline and the source's own facts about the problem, if it reports any.
+    private func facts(now: Date) -> [(label: String, value: String?)] {
+        let times: [(label: String, value: String?)] = [
+            ("Duration", problem.since.map { "\(DurationFormatting.short(now.timeIntervalSince($0))) · since \(Self.clock($0))" }),
+            ("Last check", problem.lastCheck.map { DurationFormatting.ago(now.timeIntervalSince($0)) }),
+            ("Next check", problem.nextCheck.map { DurationFormatting.until($0.timeIntervalSince(now)) }),
+        ]
         let due = problem.due.map { ProblemField(label: "Due", value: "\(DurationFormatting.due($0, now: now)) · \(Self.clock($0))") }
-        return (due.map { [$0] } ?? []) + problem.fields
+        return times + ((due.map { [$0] } ?? []) + problem.fields).map { ($0.label, $0.value) }
     }
 
-    private func fact(_ label: String, _ value: String?, placeholder: Bool = false) -> some View {
+    private func fact(_ label: String, _ value: String?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 5) {
-                Text(label).font(.system(size: 11.5)).foregroundStyle(theme.faint)
-                if placeholder { PlaceholderTag() }
-            }
-            Text(value ?? "Unknown").fontWeight(.semibold).monospacedDigit().opacity(placeholder ? 0.5 : 1)
+            Text(label).font(.system(size: 11.5)).foregroundStyle(theme.faint)
+            Text(value ?? "Unknown").fontWeight(.semibold).monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

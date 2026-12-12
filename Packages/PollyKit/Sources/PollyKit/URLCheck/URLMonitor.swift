@@ -23,6 +23,9 @@ public struct URLMonitor: MonitorBackend {
     public var authHeader: String?
     /// Its configuration is used for a fresh session per check: only a new connection shows the certificate.
     public var session: URLSession
+    /// When false, an untrusted certificate is accepted: it is not a problem, and the password is sent anyway.
+    /// The certificate's expiry is still checked.
+    public var verifyTLS = true
     public var wireLog: WireLog?
     /// A certificate chain that expires within this period is a warning.
     public var certificateWarningPeriod: TimeInterval = 14 * 24 * 3600
@@ -100,7 +103,8 @@ public struct URLMonitor: MonitorBackend {
     private func checkHTTP() async -> (http: CheckResult, certificate: CheckResult) {
         let credentials = SourceCredentials(username: authHeader == nil ? username : "", password: password, headerName: authHeader)
         let sendsCredentials = !credentials.isEmpty
-        let recorder = TLSRecorder(warningPeriod: certificateWarningPeriod, acceptUntrusted: !sendsCredentials)
+        let recorder = TLSRecorder(warningPeriod: certificateWarningPeriod, verify: verifyTLS,
+                                   acceptUntrusted: !sendsCredentials || !verifyTLS)
         let configuration = session.configuration
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
@@ -129,7 +133,7 @@ public struct URLMonitor: MonitorBackend {
         }
 
         let certificate: CheckResult = switch recorder.certificate {
-        case .valid?: .ok("The certificate is valid.")
+        case .valid?: .ok(verifyTLS ? "The certificate is valid." : "The certificate is not verified for this source.")
         case .invalid(let message)?: .problem(.critical, "The certificate is not valid: \(message)")
         case .expiring(let date)?: .problem(.warning, Self.expiryMessage(date))
         // No handshake took place, e.g. because the connection was refused. HTTP reports that already.
@@ -192,14 +196,16 @@ enum CertificateCheck: Equatable, Sendable {
     case expiring(Date)
 
     #if canImport(Security)
-    static func evaluate(_ trust: SecTrust, warningPeriod: TimeInterval, now: Date = Date()) -> CertificateCheck {
+    /// With `verify` off, only the expiry counts: a certificate the system doesn't trust is accepted.
+    static func evaluate(_ trust: SecTrust, warningPeriod: TimeInterval, verify: Bool = true, now: Date = Date()) -> CertificateCheck {
         var error: CFError?
-        guard SecTrustEvaluateWithError(trust, &error) else {
+        let trusted = SecTrustEvaluateWithError(trust, &error)
+        guard trusted || !verify else {
             return .invalid(error.map { CFErrorCopyDescription($0) as String } ?? "it is not trusted.")
         }
         var chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate] ?? []
         // The last one is the trusted root. Roots are replaced through system updates, not by the site.
-        if chain.count > 1 { chain.removeLast() }
+        if trusted, chain.count > 1 { chain.removeLast() }
         return expiry(of: chain.compactMap { CertificateDates.notAfter(SecCertificateCopyData($0) as Data) },
                       warningPeriod: warningPeriod, now: now)
     }
@@ -290,14 +296,17 @@ struct DERReader {
 /// Records the outcome of the server trust evaluation and refuses redirects.
 private final class TLSRecorder: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let warningPeriod: TimeInterval
+    /// Off: the user turned off "Verify TLS certificate" for this URL, so any certificate is accepted.
+    private let verify: Bool
     /// Whether to continue over a certificate that isn't trusted, so the HTTP check still says whether the
     /// server answers. Only done when no credentials are sent.
     private let acceptUntrusted: Bool
     private let lock = NSLock()
     private var recorded: CertificateCheck?
 
-    init(warningPeriod: TimeInterval, acceptUntrusted: Bool) {
+    init(warningPeriod: TimeInterval, verify: Bool, acceptUntrusted: Bool) {
         self.warningPeriod = warningPeriod
+        self.verify = verify
         self.acceptUntrusted = acceptUntrusted
     }
 
@@ -310,7 +319,7 @@ private final class TLSRecorder: NSObject, URLSessionTaskDelegate, @unchecked Se
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        let result = CertificateCheck.evaluate(trust, warningPeriod: warningPeriod)
+        let result = CertificateCheck.evaluate(trust, warningPeriod: warningPeriod, verify: verify)
         lock.withLock { recorded = result }
         if case .invalid = result {
             if acceptUntrusted {
@@ -318,6 +327,9 @@ private final class TLSRecorder: NSObject, URLSessionTaskDelegate, @unchecked Se
             } else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
             }
+        } else if !verify {
+            // The system may not trust it; the user said to.
+            completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
             completionHandler(.performDefaultHandling, nil)
         }

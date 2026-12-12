@@ -64,6 +64,9 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
     public static let defaultStaleAfter: TimeInterval = 15 * 60
     /// How often Polly checks this source.
     public var pollInterval: PollInterval = .default
+    /// Refuse an https server whose certificate the system doesn't trust. When false, Polly trusts whatever
+    /// certificate this source presents (a self-signed one, for example), and only for this source.
+    public var verifyTLS = true
 
     /// A feed read from a file on this Mac instead of a server.
     public var isFileFeed: Bool { kind == .feed && baseURL.isFileURL }
@@ -109,11 +112,13 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
         case .nagios:
             var client = NagiosClient(server: self, password: password, session: session)
             client.wireLog = wireLog
+            client.verifyTLS = verifyTLS
             return client
         case .url:
             #if canImport(Security)
             var monitor = URLMonitor(server: self, password: password, session: session)
             monitor.wireLog = wireLog
+            monitor.verifyTLS = verifyTLS
             return monitor
             #else
             throw BackendError("URL monitoring is only supported on Apple platforms.")
@@ -121,6 +126,7 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
         case .feed:
             var client = FeedClient(server: self, password: password, session: session)
             client.wireLog = wireLog
+            client.verifyTLS = verifyTLS
             return client
         }
     }

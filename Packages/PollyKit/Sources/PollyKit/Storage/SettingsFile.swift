@@ -28,6 +28,12 @@ public struct PollySettings: Equatable, Sendable {
     public var debugLog = false
     /// List a host that is down as one problem, without the problems of the services on it.
     public var hideServicesOnDownHosts = true
+    /// Leave hosts and services in scheduled downtime out of the problems.
+    public var hideInDowntime = true
+    /// Leave acknowledged problems out of the problems.
+    public var hideAcknowledged = false
+    /// Leave problems that are still being retried (soft states) out of the problems.
+    public var hideSoftStates = false
     /// Share the sources (not pause or the bell) with this user's other devices through iCloud, and keep keychain
     /// passwords in iCloud Keychain.
     public var syncWithICloud = true
@@ -44,6 +50,12 @@ public struct PollySettings: Equatable, Sendable {
         self.showDockIcon = showDockIcon
         self.debugLog = debugLog
         self.servers = servers
+    }
+
+    /// The problem filters from the Alerts settings.
+    public var problemFilter: ProblemFilter {
+        ProblemFilter(hideServicesOnDownHosts: hideServicesOnDownHosts, hideInDowntime: hideInDowntime,
+                      hideAcknowledged: hideAcknowledged, hideSoftStates: hideSoftStates)
     }
 }
 
@@ -93,6 +105,9 @@ public enum SettingsFile {
         settings.showDockIcon = raw.showDockIcon ?? false
         settings.debugLog = raw.debugLog ?? false
         settings.hideServicesOnDownHosts = raw.hideServicesOnDownHosts ?? true
+        settings.hideInDowntime = raw.hideInDowntime ?? true
+        settings.hideAcknowledged = raw.hideAcknowledged ?? false
+        settings.hideSoftStates = raw.hideSoftStates ?? false
         settings.syncWithICloud = raw.syncWithICloud ?? true
         settings.mcpEnabled = raw.mcpEnabled ?? false
         if let port = raw.mcpPort {
@@ -162,6 +177,7 @@ public enum SettingsFile {
             server.fileBookmark = bookmark
             server.staleAfter = entry.staleAfterMinutes.map { TimeInterval($0 * 60) }
             server.pollInterval = pollInterval
+            server.verifyTLS = entry.verifyTLS ?? true
             return PollySettings.Server(server: server, password: entry.password.flatMap { $0.isEmpty ? nil : $0 })
         }
         return (settings, raw.servers != nil, generatedRuleID)
@@ -178,6 +194,7 @@ public enum SettingsFile {
             var bookmark: String?
             var staleAfterMinutes: Int?
             var pollSeconds: Int?
+            var verifyTLS: Bool?
             var password: String?
             var enabled: Bool?
             var pausedSince: String?
@@ -190,6 +207,9 @@ public enum SettingsFile {
         var showDockIcon: Bool?
         var debugLog: Bool?
         var hideServicesOnDownHosts: Bool?
+        var hideInDowntime: Bool?
+        var hideAcknowledged: Bool?
+        var hideSoftStates: Bool?
         var syncWithICloud: Bool?
         var mcpEnabled: Bool?
         var mcpPort: Int?
@@ -231,6 +251,15 @@ public enum SettingsFile {
 
             # Show a host that is down as one problem and leave out the problems of the services on it.
             hideServicesOnDownHosts: \(settings.hideServicesOnDownHosts)
+
+            # Leave hosts and services in scheduled downtime out of the problems: maintenance is not news.
+            hideInDowntime: \(settings.hideInDowntime)
+
+            # Leave acknowledged problems out of the problems: someone is already on them.
+            hideAcknowledged: \(settings.hideAcknowledged)
+
+            # Leave problems out until the last retry confirms them (Nagios soft states).
+            hideSoftStates: \(settings.hideSoftStates)
 
             # Share the sources with your other devices through iCloud, and keep Keychain passwords in iCloud
             # Keychain. Pausing a source and its notifications stay on this device.
@@ -275,6 +304,9 @@ public enum SettingsFile {
             }
             if server.pollInterval != .default {
                 out += "    pollSeconds: \(server.pollInterval.rawValue)\n"
+            }
+            if !server.verifyTLS {
+                out += "    verifyTLS: false\n"
             }
             out += "    enabled: \(server.enabled)\n"
             if let pausedSince = server.pausedSince {

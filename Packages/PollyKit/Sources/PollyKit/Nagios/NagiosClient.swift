@@ -37,6 +37,8 @@ public struct NagiosClient: MonitorBackend {
     /// When set, `password` is sent as this header instead of Basic authentication.
     public var authHeader: String?
     public var session: URLSession
+    /// When false, the server's certificate is accepted even if the system doesn't trust it (see `NagiosServer`).
+    public var verifyTLS = true
     /// Records every request and response when set.
     public var wireLog: WireLog?
 
@@ -294,7 +296,7 @@ public struct NagiosClient: MonitorBackend {
             let session = URLSession(configuration: session.configuration, delegate: RedirectRefuser(), delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
             #endif
-            (data, response) = try await session.data(for: request, delegate: RedirectRefuser())
+            (data, response) = try await session.data(for: request, delegate: RedirectRefuser(trustsAnyCertificate: !verifyTLS))
         } catch {
             wireLog?.record(request: request, status: nil, body: nil, error: error.localizedDescription)
             throw NagiosClientError.transport(error.localizedDescription)
@@ -349,10 +351,30 @@ private extension Optional {
 
 /// Following a redirect would send the credentials to wherever it points.
 final class RedirectRefuser: NSObject, URLSessionTaskDelegate, Sendable {
+    /// Accept whatever certificate the server presents: the user turned off "Verify TLS certificate" for this
+    /// source. Only on Apple platforms; elsewhere the system's verification stays.
+    let trustsAnyCertificate: Bool
+
+    init(trustsAnyCertificate: Bool = false) {
+        self.trustsAnyCertificate = trustsAnyCertificate
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
     }
+
+    #if canImport(Security)
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard trustsAnyCertificate, challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+    #endif
 }
 
 // MARK: - Commands

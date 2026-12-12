@@ -4,6 +4,22 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+### Added
+
+- **Hide hosts and services in downtime** in the Alerts settings now works: problems in scheduled downtime are left
+  out of the overview, the menu bar count and the MCP problem list. It is on by default; **All** still lists them.
+- **Hide acknowledged problems** and **Hide soft states** in the Alerts settings now work too. Both are off by
+  default. With soft states hidden, Polly also waits for the last retry before notifying.
+
+- **Verify TLS certificate** in the source form now works, on macOS and iOS: turn it off to monitor a server with
+  a self-signed certificate. It is on by default.
+
+### Removed
+
+- The notification rules and quiet hours in the Alerts settings, the Team and Account settings, the
+  **Notified** fact in the problem detail and the Icinga 2, Checkmk and Zabbix types: they were drawn but never
+  worked.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

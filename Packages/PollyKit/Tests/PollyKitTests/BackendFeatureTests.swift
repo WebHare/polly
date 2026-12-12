@@ -66,6 +66,27 @@ struct NotificationPolicyTests {
     }
 }
 
+struct SoftStateNotificationTests {
+    private let soft = ServiceProblem(host: "web1", service: "HTTP", severity: .critical,
+                                      checkAttempt: CheckAttempt(hard: false, current: 1, max: 3))
+    private let hard = ServiceProblem(host: "web1", service: "HTTP", severity: .critical,
+                                      checkAttempt: CheckAttempt(hard: true, current: 3, max: 3))
+    private let waiting = ProblemFilter(hideSoftStates: true)
+
+    /// By default a soft state notifies like any other problem.
+    @Test func softStatesNotifyByDefault() {
+        #expect(NotificationPolicy.changes(previous: [], current: [soft]).raised.map(\.id) == ["web1/HTTP"])
+    }
+
+    /// Waiting for the last retry: a soft state is quiet, and notifies once it is confirmed.
+    @Test func hiddenSoftStatesWaitUntilConfirmed() {
+        #expect(NotificationPolicy.changes(previous: [], current: [soft], filter: waiting).isEmpty)
+        #expect(NotificationPolicy.changes(previous: [soft], current: [hard], filter: waiting).raised.map(\.id) == ["web1/HTTP"])
+        // A soft state that clears again was never news, so its recovery isn't either.
+        #expect(NotificationPolicy.changes(previous: [soft], current: [], filter: waiting).isEmpty)
+    }
+}
+
 struct HostDownNotificationTests {
     private let http = ServiceProblem(host: "web1", service: "HTTP", severity: .critical)
     private let down = ServiceProblem.host("web1", .down)
@@ -82,9 +103,9 @@ struct HostDownNotificationTests {
 
     /// With the filter off, services failing with their host notify like any other problem.
     @Test func servicesNotifyWhenNotHidden() {
-        let changes = NotificationPolicy.changes(previous: [], current: [down, http], hideServicesOnDownHosts: false)
+        let changes = NotificationPolicy.changes(previous: [], current: [down, http], filter: ProblemFilter(hideServicesOnDownHosts: false))
         #expect(changes.raised.map(\.id) == ["web1/", "web1/HTTP"])
-        let gone = NotificationPolicy.changes(previous: [http], current: [down], hideServicesOnDownHosts: false)
+        let gone = NotificationPolicy.changes(previous: [http], current: [down], filter: ProblemFilter(hideServicesOnDownHosts: false))
         #expect(gone.recovered.map(\.id) == ["web1/HTTP"])
     }
 

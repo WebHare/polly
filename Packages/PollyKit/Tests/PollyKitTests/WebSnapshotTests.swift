@@ -61,7 +61,8 @@ struct WebSnapshotTests {
         let problems = [ServiceProblem(host: "a", service: "warn", severity: .warning),
                         ServiceProblem(host: "b", service: "critical", severity: .critical, acknowledged: true, downtimeDepth: 2)]
         let snapshot = WebSnapshot(servers: [first, second], states: [first.id: status(problems: problems), second.id: .failed("password")],
-                                   lastAttempts: [second.id: now], lastSuccesses: [second.id: now - 60], now: now)
+                                   lastAttempts: [second.id: now], lastSuccesses: [second.id: now - 60], now: now,
+                                   filter: ProblemFilter(hideInDowntime: false))
         #expect(snapshot.state == .problems)
         #expect(snapshot.mood == "critical")
         #expect(snapshot.coverage.fresh == 1)
@@ -78,8 +79,15 @@ struct WebSnapshotTests {
         let snapshot = WebSnapshot(servers: [first], states: [first.id: status(problems: problems)], now: now)
         #expect(snapshot.problems.map(\.service) == ["Host down"])
         let all = WebSnapshot(servers: [first], states: [first.id: status(problems: problems)], now: now,
-                              hideServicesOnDownHosts: false)
+                              filter: ProblemFilter(hideServicesOnDownHosts: false))
         #expect(all.problems.map(\.service).sorted() == ["HTTP", "Host down"])
+    }
+
+    @Test func problemsInDowntimeFollowTheFilter() {
+        let problems = [ServiceProblem(host: "a", service: "Disk", severity: .warning, downtimeDepth: 1)]
+        #expect(WebSnapshot(servers: [first], states: [first.id: status(problems: problems)], now: now).problems.isEmpty)
+        #expect(WebSnapshot(servers: [first], states: [first.id: status(problems: problems)], now: now,
+                            filter: ProblemFilter(hideInDowntime: false)).problems.count == 1)
     }
 
     @Test func publicPayloadDoesNotEncodeConfigurationOrRawErrors() throws {

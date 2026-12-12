@@ -43,7 +43,8 @@ public final class MonitorModel {
     public private(set) var passwordStorage: PasswordStorage = .keychain
     public private(set) var showDockIcon = false
     public private(set) var debugLog = false
-    public private(set) var hideServicesOnDownHosts = true
+    /// The Alerts filters: which problems the overview, the counts, MCP and the public status leave out.
+    public private(set) var problemFilter = ProblemFilter()
     public private(set) var syncWithICloud = true
     /// macOS: answer AI assistants over MCP (see `MCPService`).
     public private(set) var mcpEnabled = false
@@ -170,7 +171,7 @@ public final class MonitorModel {
         passwordStorage = store.passwordStorage
         showDockIcon = store.showDockIcon
         debugLog = store.debugLog
-        hideServicesOnDownHosts = store.hideServicesOnDownHosts
+        problemFilter = store.problemFilter
         syncWithICloud = store.syncWithICloud
         mcpEnabled = store.mcpEnabled
         mcpPort = store.mcpPort
@@ -282,19 +283,25 @@ public final class MonitorModel {
         try store.setMCPEnabled(enabled)
     }
 
-    public func setHideServicesOnDownHosts(_ hide: Bool) throws {
+    public func setProblemFilter(_ filter: ProblemFilter) throws {
         defer { reload() }
-        try store.setHideServicesOnDownHosts(hide)
+        let old = problemFilter
+        if filter.hideServicesOnDownHosts != old.hideServicesOnDownHosts {
+            try store.setHideServicesOnDownHosts(filter.hideServicesOnDownHosts)
+        }
+        if filter.hideInDowntime != old.hideInDowntime { try store.setHideInDowntime(filter.hideInDowntime) }
+        if filter.hideAcknowledged != old.hideAcknowledged { try store.setHideAcknowledged(filter.hideAcknowledged) }
+        if filter.hideSoftStates != old.hideSoftStates { try store.setHideSoftStates(filter.hideSoftStates) }
     }
 
     /// What the overview shows, with the user's filters applied.
     public var summary: MonitorSummary {
-        MonitorSummary(servers: servers, states: states, hideServicesOnDownHosts: hideServicesOnDownHosts)
+        MonitorSummary(servers: servers, states: states, filter: problemFilter)
     }
 
     public func summary(for sourceID: UUID) -> MonitorSummary {
         MonitorSummary(servers: servers.filter { $0.id == sourceID }, states: states,
-                       hideServicesOnDownHosts: hideServicesOnDownHosts)
+                       filter: problemFilter)
     }
 
     public func setNotifications(_ enabled: Bool, for server: NagiosServer) throws {
@@ -607,7 +614,7 @@ public final class MonitorModel {
 
     public func webSnapshot(now: Date = .now, redactions: [String] = []) -> WebSnapshot {
         WebSnapshot(servers: servers, states: states, lastAttempts: lastAttempts, lastSuccesses: lastSuccesses,
-                    nextPollAt: nextPollAt, now: now, redactions: redactions, hideServicesOnDownHosts: hideServicesOnDownHosts)
+                    nextPollAt: nextPollAt, now: now, redactions: redactions, filter: problemFilter)
     }
 
     public func refresh(_ server: NagiosServer) async {
@@ -635,7 +642,7 @@ public final class MonitorModel {
         let visible: (ServiceProblem) -> Bool = { !current.ignoredHosts.contains($0.host) }
         let changes = NotificationPolicy.changes(previous: baselines[server.id]?.filter(visible),
                                                  current: status.problems.filter(visible),
-                                                 hideServicesOnDownHosts: hideServicesOnDownHosts)
+                                                 filter: problemFilter)
         baselines[server.id] = status.problems
         if current.notifications, !changes.isEmpty { onProblemChanges?(current, changes) }
         if showingAll { await loadAllHosts(current) }
