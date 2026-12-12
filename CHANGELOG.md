@@ -18,6 +18,12 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 - **Verify TLS certificate** in the source form now works, on macOS and iOS: turn it off to monitor a server with
   a self-signed certificate. It is on by default.
 
+### Fixed
+
+- The problem counts in a source's line ("1 down", "3 warn") now leave out what the Alerts settings hide, such as
+  hosts and services in downtime, so they agree with the overview. MCP `list_sources` and the public status
+  count the same way.
+
 ### Removed
 
 - The notification rules and quiet hours in the Alerts settings, the Team and Account settings, the

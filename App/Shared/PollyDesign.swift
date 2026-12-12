@@ -218,13 +218,15 @@ struct ServerStateIcon: View {
 struct ServerLineText: View {
     let server: NagiosServer
     let state: MonitorModel.ServerState?
+    /// The Alerts filters, so the counts leave out what the overview doesn't list.
+    let filter: ProblemFilter
     var fontSize: CGFloat = 12
     /// Color of the text around the problem counts; nil is the theme's muted text.
     var plainColor: Color?
     @Environment(\.pollyTheme) private var theme
 
     var body: some View {
-        let line = ServerLine(server: server, state: state)
+        let line = ServerLine(server: server, state: state, filter: filter)
         line.parts.reduce(Text("")) { text, part in
             guard let severity = part.severity else { return text + Text(part.text) }
             let icon = StatusIcon.image(severity, size: (fontSize * 0.92).rounded(), dark: theme.dark)

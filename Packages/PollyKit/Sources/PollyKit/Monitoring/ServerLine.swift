@@ -25,8 +25,9 @@ public struct ServerLine: Equatable, Sendable {
 
     public var text: String { parts.map(\.text).joined() }
 
-    public init(server: NagiosServer, state: MonitorModel.ServerState?, now: Date = .now,
-                timeZone: TimeZone = .current, locale: Locale = .current) {
+    /// `filter` leaves the problems the overview doesn't list out of the counts too.
+    public init(server: NagiosServer, state: MonitorModel.ServerState?, filter: ProblemFilter = ProblemFilter(),
+                now: Date = .now, timeZone: TimeZone = .current, locale: Locale = .current) {
         tint = nil
         guard server.enabled else {
             icon = .disabled
@@ -41,7 +42,7 @@ public struct ServerLine: Equatable, Sendable {
         switch state {
         case .ok(let status):
             icon = .reachable
-            parts = status.summaryParts
+            parts = status.applying(filter).summaryParts
             if let updatedAt = status.updatedAt {
                 append(" · updated \(DurationFormatting.ago(now.timeIntervalSince(updatedAt)))", to: &parts)
             }

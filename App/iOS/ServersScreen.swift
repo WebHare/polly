@@ -90,7 +90,7 @@ struct ServersScreen: View {
                     (Text(server.name).font(.system(size: 16, weight: .semibold))
                         + Text("  \(server.kind.displayName)").font(.system(size: 14)).foregroundStyle(theme.faint))
                         .lineLimit(1)
-                    ServerLineText(server: server, state: monitor.states[server.id], fontSize: 14,
+                    ServerLineText(server: server, state: monitor.states[server.id], filter: monitor.problemFilter, fontSize: 14,
                                    plainColor: theme.secondary)
                         .lineLimit(2)
                 }

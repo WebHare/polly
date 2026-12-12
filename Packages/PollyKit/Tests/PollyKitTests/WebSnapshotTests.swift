@@ -90,6 +90,18 @@ struct WebSnapshotTests {
                             filter: ProblemFilter(hideInDowntime: false)).problems.count == 1)
     }
 
+    /// The counts leave out what the list leaves out, so a warning in downtime doesn't color the public status.
+    @Test func countsFollowTheFilter() {
+        let problems = [ServiceProblem(host: "a", service: "Disk", severity: .warning, downtimeDepth: 1)]
+        let state = MonitorModel.ServerState.ok(ServerStatus(hosts: HostCounts(up: 1), services: ServiceCounts(ok: 3, warning: 1),
+                                                             problems: problems, fetchedAt: now))
+        let hidden = WebSnapshot(servers: [first], states: [first.id: state], now: now)
+        #expect(hidden.counts.warning == 0)
+        #expect(hidden.state == .ok)
+        #expect(WebSnapshot(servers: [first], states: [first.id: state], now: now,
+                            filter: ProblemFilter(hideInDowntime: false)).counts.warning == 1)
+    }
+
     @Test func publicPayloadDoesNotEncodeConfigurationOrRawErrors() throws {
         let snapshot = WebSnapshot(servers: [first], states: [first.id: .failed("private-user password http://private.test")], now: now)
         let json = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)

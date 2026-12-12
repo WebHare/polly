@@ -215,6 +215,22 @@ import Testing
         #expect(line.text == "11 hosts, 1 down · 23 services, 1 crit, 1 warn, 1 unknown")
     }
 
+    /// The counts in a source line leave out what the Alerts filters leave out of the list, so the two agree.
+    @Test func serverLineCountsFollowTheProblemFilter() {
+        let state = MonitorModel.ServerState.ok(ServerStatus(
+            hosts: HostCounts(up: 10, down: 1), services: ServiceCounts(ok: 20, warning: 1, critical: 1, unknown: 1),
+            problems: [.host("db", .down, downtimeDepth: 1),
+                       ServiceProblem(host: "web", service: "disk", severity: .unknown, downtimeDepth: 1),
+                       ServiceProblem(host: "web", service: "load", severity: .warning),
+                       ServiceProblem(host: "app", service: "http", severity: .critical, acknowledged: true)],
+            fetchedAt: Date(timeIntervalSince1970: 1000)))
+        #expect(ServerLine(server: nagios, state: state).text == "11 hosts up · 23 services, 1 crit, 1 warn")
+        #expect(ServerLine(server: nagios, state: state, filter: ProblemFilter(hideAcknowledged: true)).text
+                == "11 hosts up · 23 services, 1 warn")
+        #expect(ServerLine(server: nagios, state: state, filter: ProblemFilter(hideInDowntime: false)).text
+                == "11 hosts, 1 down · 23 services, 1 crit, 1 warn, 1 unknown")
+    }
+
     /// Notifications switched off on the monitoring system itself are easy to forget, so every source line says so.
     @Test func serverLineSaysWhenTheMonitorSendsNoNotifications() {
         guard case .ok(var status) = status([]) else { return }

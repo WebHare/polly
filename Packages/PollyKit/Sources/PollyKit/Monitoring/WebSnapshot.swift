@@ -72,7 +72,7 @@ public struct WebSnapshot: Codable, Sendable {
         let servers = servers.filter(\.enabled)
         let active = servers.filter(\.isActive)
         let results = active.compactMap { server -> ServerStatus? in
-            if case .ok(let result) = states[server.id] { return result }
+            if case .ok(let result) = states[server.id] { return result.applying(filter) }
             return nil
         }
         self.servers = servers.map { server in

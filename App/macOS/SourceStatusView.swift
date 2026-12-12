@@ -74,7 +74,7 @@ struct SourceStatusView: View {
                 PollyMascot(mood: summary.mood, size: 64)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(summary.headline).font(.system(size: 16, weight: .bold))
-                    ServerLineText(server: server, state: monitor.states[server.id])
+                    ServerLineText(server: server, state: monitor.states[server.id], filter: monitor.problemFilter)
                 }
             }
             switch summary.screen {
