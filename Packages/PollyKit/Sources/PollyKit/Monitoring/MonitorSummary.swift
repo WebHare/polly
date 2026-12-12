@@ -47,8 +47,7 @@ public struct MonitorSummary: Sendable {
     private var checked = 0
 
     @MainActor
-    public init(servers: [NagiosServer], states: [UUID: MonitorModel.ServerState], hideServicesOnDownHosts: Bool = true,
-                hideInDowntime: Bool = true) {
+    public init(servers: [NagiosServer], states: [UUID: MonitorModel.ServerState], filter: ProblemFilter = ProblemFilter()) {
         // Disabled servers are left out as if they weren't configured.
         hasServers = servers.contains(where: \.enabled)
         allDisabled = !servers.isEmpty && !hasServers
@@ -71,12 +70,9 @@ public struct MonitorSummary: Sendable {
                 }
                 answeredServers += 1
                 lastFetched = max(lastFetched ?? status.fetchedAt, status.fetchedAt)
-                var shown = hideServicesOnDownHosts ? status.problems.hidingServicesOnDownHosts : status.problems
-                if hideInDowntime {
-                    // A host that is down during its maintenance doesn't count as down either.
-                    down -= shown.filter { $0.isHost && $0.downtimeDepth > 0 }.count
-                    shown = shown.hidingDowntime
-                }
+                let shown = filter.apply(status.problems)
+                // A host that is hidden (in downtime, acknowledged, not confirmed yet) doesn't count as down either.
+                down -= status.problems.filter { $0.isHost && filter.hides($0) }.count
                 hostsDown += max(down, 0)
                 entries += shown.map { ProblemEntry(server: server, problem: $0) }
             case .failed(let message):

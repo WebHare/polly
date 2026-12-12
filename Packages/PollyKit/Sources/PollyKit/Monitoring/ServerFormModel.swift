@@ -67,6 +67,8 @@ public final class ServerFormModel {
     public var staleAfterMinutes = Int(NagiosServer.defaultStaleAfter / 60)
     /// How often Polly checks the source.
     public var pollInterval = PollInterval.default
+    /// "Verify TLS certificate": off trusts whatever certificate this source presents.
+    public var verifyTLS = true
     /// The permission to read the file chosen with Browse…, for `bookmarkURL` only.
     @ObservationIgnored private var fileBookmark: Data?
     @ObservationIgnored private var bookmarkURL: URL?
@@ -146,6 +148,7 @@ public final class ServerFormModel {
         self.password = password ?? ""
         originalPassword = password ?? ""
         pollInterval = server.pollInterval
+        verifyTLS = server.verifyTLS
         if let header = server.authHeader {
             authentication = .header
             headerName = header
@@ -201,6 +204,7 @@ public final class ServerFormModel {
         return server.baseURL != original.baseURL || kind != original.kind || server.username != original.username
             || server.authHeader != original.authHeader || password != originalPassword
             || server.fileBookmark != original.fileBookmark || server.staleAfter != original.staleAfter
+            || server.verifyTLS != original.verifyTLS
     }
 
     public func makeServer() -> NagiosServer? {
@@ -214,6 +218,7 @@ public final class ServerFormModel {
                                   kind: kind,
                                   authHeader: header)
         server.pollInterval = pollInterval
+        server.verifyTLS = verifyTLS
         if file {
             // The permission only covers the file that was chosen.
             server.fileBookmark = url == bookmarkURL ? fileBookmark : nil

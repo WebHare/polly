@@ -3,15 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The settings window: a sidebar with panes, following "04 Settings" of the design export.
-/// Servers is real; Alerts is a clickable prototype; Team and Account are placeholders.
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case servers = "Sources"
         case ignoredHosts = "Ignored Hosts"
         case alerts = "Alerts"
         case mcp = "MCP"
-        case team = "Team"
-        case account = "Account"
         case about = "About Polly"
 
         var id: Self { self }
@@ -22,8 +19,6 @@ struct SettingsView: View {
             case .ignoredHosts: Color(hex: 0x58728C)
             case .alerts: Color(hex: 0xFF9F1C)
             case .mcp: Color(hex: 0xD9577A)
-            case .team: Color(hex: 0x1E9E63)
-            case .account: Color(hex: 0x7C6CF0)
             case .about: Color(hex: 0x7D869B)
             }
         }
@@ -42,8 +37,6 @@ struct SettingsView: View {
                     case .ignoredHosts: IgnoredHostsView()
                     case .alerts: AlertsPane()
                     case .mcp: MCPPane()
-                    case .team: TeamPane()
-                    case .account: NotBuiltPane(title: pane.rawValue)
                     case .about: AboutPane()
                     }
                 }
@@ -452,10 +445,7 @@ private struct ServerFormSheet: View {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                 GridRow {
                     label("Type")
-                    HStack(spacing: 8) {
-                        TypePicker(selection: $model.kind)
-                        PlaceholderTag()
-                    }
+                    TypePicker(selection: $model.kind)
                 }
                 GridRow {
                     label("URL")
@@ -569,11 +559,10 @@ private struct ServerFormSheet: View {
                         .labelsHidden()
                         .fixedSize()
                         .accessibilityIdentifier("poll-interval")
-                        HStack(spacing: 8) {
-                            Toggle("Verify TLS certificate", isOn: .constant(true))
+                        if !model.isFile {
+                            Toggle("Verify TLS certificate", isOn: $model.verifyTLS)
                                 .toggleStyle(PollyCheckboxStyle())
-                                .placeholderControl()
-                            PlaceholderTag()
+                                .help("Off: trust whatever certificate this source presents, such as a self-signed one")
                         }
                     }
                 }
@@ -685,7 +674,7 @@ private struct ServerFormSheet: View {
 }
 
 
-/// The type segmented control: Nagios, URL and Feed work, the other systems are drawn from the design.
+/// The type segmented control: Nagios, URL or Feed.
 private struct TypePicker: View {
     @Binding var selection: BackendKind
     @Environment(\.pollyTheme) private var theme
@@ -710,12 +699,6 @@ private struct TypePicker: View {
                 .accessibilityLabel("Type: \(kind.displayName)")
                 .accessibilityAddTraits(kind == selection ? .isSelected : [])
             }
-            HStack(spacing: 0) {
-                ForEach(["Icinga 2", "Checkmk", "Zabbix"], id: \.self) { name in
-                    Text(name).padding(.vertical, 3).padding(.horizontal, 14)
-                }
-            }
-            .placeholderControl()
         }
         .padding(2)
         .background(theme.button, in: RoundedRectangle(cornerRadius: 7))
@@ -723,265 +706,52 @@ private struct TypePicker: View {
     }
 }
 
-// MARK: - Alerts (prototype)
+// MARK: - Alerts
 
 private struct AlertsPane: View {
-    private struct Filter {
-        let name: String
-        let sub: String
-        var on: Bool
-    }
-
-    private struct Rule {
-        let severity: Severity
-        let when: String
-        let then: String
-        let tone: Tone
-        enum Tone { case alarm, normal, quiet }
-    }
-
     @Environment(\.pollyTheme) private var theme
     @Environment(MonitorModel.self) private var monitor
     @State private var errorMessage: String?
-    @State private var filters = [
-        Filter(name: "Hide acknowledged problems", sub: "They stay in the list, collapsed under “Acknowledged”.", on: true),
-        Filter(name: "Hide soft states", sub: "Wait until the last retry confirms a problem.", on: true),
-    ]
-    @State private var quietHours = true
-    @State private var letCriticalsThrough = true
-    @State private var days = Set(0..<7)
-
-    private let rules = [
-        Rule(severity: .critical, when: "Critical on hosts matching prod-*",
-             then: "Push + critical alert (breaks silent mode)", tone: .alarm),
-        Rule(severity: .critical, when: "Any other critical", then: "Push notification", tone: .normal),
-        Rule(severity: .unknown, when: "Unknown for more than 10 min", then: "Push notification", tone: .normal),
-        Rule(severity: .warning, when: "Warning", then: "Menu bar only", tone: .quiet),
-    ]
-    private let dayNames = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                PaneHeader(title: "Alerts", subtitle: "What Polly shows, and when it is allowed to wake you.")
-                HStack(spacing: 8) {
-                    PlaceholderTag(text: "PROTOTYPE")
-                    Text("Only hiding services on hosts that are down and hiding downtime work; the rest is not saved or applied yet.")
-                        .foregroundStyle(theme.muted)
-                }
-            }
-            section("Filters") {
+            PaneHeader(title: "Alerts", subtitle: "Which problems Polly shows and counts. All still lists everything.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Filters").pollySectionLabel(theme.faint)
                 VStack(spacing: 0) {
                     SwitchRow(title: "Hide services on hosts that are down", subtitle: "One dead host, one line.",
-                              isOn: hideServicesBinding)
+                              isOn: binding(\.hideServicesOnDownHosts))
                     RowDivider()
                     SwitchRow(title: "Hide hosts and services in downtime", subtitle: "Scheduled maintenance is not news.",
-                              isOn: hideDowntimeBinding)
-                    ForEach(filters.indices, id: \.self) { index in
-                        RowDivider()
-                        SwitchRow(title: filters[index].name, subtitle: filters[index].sub, isOn: $filters[index].on)
-                    }
+                              isOn: binding(\.hideInDowntime))
+                    RowDivider()
+                    SwitchRow(title: "Hide acknowledged problems", subtitle: "Someone is already on them.",
+                              isOn: binding(\.hideAcknowledged))
+                    RowDivider()
+                    SwitchRow(title: "Hide soft states",
+                              subtitle: "Wait until the last retry confirms a problem, also before notifying.",
+                              isOn: binding(\.hideSoftStates))
                 }
                 .settingsCard()
             }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .bottom) {
-                    Text("Notification rules").pollySectionLabel(theme.faint)
-                    Spacer()
-                    Button("+ Add rule") {}
-                        .buttonStyle(PollyLinkStyle())
-                        .disabled(true)
-                }
-                VStack(spacing: 0) {
-                    ForEach(rules.indices, id: \.self) { index in
-                        if index > 0 { RowDivider() }
-                        ruleRow(rules[index])
-                    }
-                }
-                .settingsCard()
-                Text("First matching rule wins. Push and critical alerts need Pro.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(theme.faint)
-            }
-            section("Quiet hours") { quietHoursCard }
         }
         .alert("Error", isPresented: .constant(errorMessage != nil), presenting: errorMessage) { _ in
             Button("OK") { errorMessage = nil }
         } message: { Text($0) }
     }
 
-    private var hideServicesBinding: Binding<Bool> {
+    private func binding(_ keyPath: WritableKeyPath<ProblemFilter, Bool>) -> Binding<Bool> {
         Binding {
-            monitor.hideServicesOnDownHosts
+            monitor.problemFilter[keyPath: keyPath]
         } set: { hide in
-            do { try monitor.setHideServicesOnDownHosts(hide) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
-        }
-    }
-
-    private var hideDowntimeBinding: Binding<Bool> {
-        Binding {
-            monitor.hideInDowntime
-        } set: { hide in
-            do { try monitor.setHideInDowntime(hide) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
-        }
-    }
-
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).pollySectionLabel(theme.faint)
-            content()
-        }
-    }
-
-    private func ruleRow(_ rule: Rule) -> some View {
-        RuleColumns {
-            StatusIcon(severity: rule.severity, size: 15)
-            Text(rule.when)
-            Text("→").foregroundStyle(theme.faint)
-            Text(rule.then).foregroundStyle(color(for: rule.tone))
-        }
-        .padding(.vertical, 9)
-        .padding(.horizontal, 12)
-    }
-
-    private func color(for tone: Rule.Tone) -> Color {
-        switch tone {
-        case .alarm: theme.dark ? Color(hex: 0xFF9DA1) : theme.severityText(.critical)
-        case .normal: theme.text
-        case .quiet: theme.muted
-        }
-    }
-
-    private var quietHoursCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Text("Quiet hours").frame(maxWidth: .infinity, alignment: .leading)
-                timeChip("22:00")
-                Text("to").foregroundStyle(theme.faint)
-                timeChip("07:00")
-                Toggle("Quiet hours", isOn: $quietHours).labelsHidden().toggleStyle(PollyToggleStyle())
-            }
-            HStack(spacing: 6) {
-                ForEach(dayNames.indices, id: \.self) { index in
-                    let on = days.contains(index)
-                    Button {
-                        if on { days.remove(index) } else { days.insert(index) }
-                    } label: {
-                        Text(dayNames[index])
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(on ? (theme.dark ? Color(hex: 0xBFD7FF) : theme.link) : theme.faint)
-                            .frame(width: 34)
-                            .padding(.vertical, 4)
-                            .background(on ? Color.pollyBlue.opacity(0.25) : theme.divider,
-                                        in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Let critical alerts through")
-                    Text("Between 22:00 and 07:00 Polly only squawks for criticals. Warnings wait for breakfast.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.faint)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle("Let critical alerts through", isOn: $letCriticalsThrough)
-                    .labelsHidden()
-                    .toggleStyle(PollyToggleStyle())
-            }
-            .padding(.top, 10)
-            .overlay(alignment: .top) { RowDivider() }
-        }
-        .padding(12)
-        .settingsCard()
-    }
-
-    private func timeChip(_ time: String) -> some View {
-        Text(time)
-            .monospacedDigit()
-            .padding(.vertical, 3)
-            .padding(.horizontal, 9)
-            .background(theme.divider, in: RoundedRectangle(cornerRadius: 6))
-    }
-}
-
-/// The rule row grid of the design: columns of 20 pt, 1fr, 18 pt and 1.15fr with 10 pt gaps.
-private struct RuleColumns: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 480
-        let height = zip(subviews, widths(width))
-            .map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
-            .max() ?? 0
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        for (subview, width) in zip(subviews, widths(bounds.width)) {
-            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(width: width, height: nil))
-            x += width + 10
-        }
-    }
-
-    private func widths(_ total: CGFloat) -> [CGFloat] {
-        let flexible = max(0, total - 20 - 18 - 3 * 10)
-        return [20, flexible / 2.15, 18, flexible * 1.15 / 2.15]
-    }
-}
-
-// MARK: - Team, Account, About
-
-private struct TeamPane: View {
-    @Environment(\.pollyTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            NotBuiltPane(title: "Team")
-            Text("The idea: share on-call duties with your team, so everyone knows who is handling an alert.")
-                .foregroundStyle(theme.muted)
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Shared on-call schedule").font(.headline)
-                    Text("Plan who is on call and who takes over next.").foregroundStyle(theme.muted)
-                }
-                RowDivider()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Escalation").font(.headline)
-                    Text("If nobody acknowledges an alert, notify the next person on duty.").foregroundStyle(theme.muted)
-                }
-                RowDivider()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Central billing").font(.headline)
-                    Text("All Pro features for each team member, with one invoice for the whole team.").foregroundStyle(theme.muted)
-                }
-            }
-            .padding(16)
-            .settingsCard()
-            Text("These are ideas for a future version. Team schedules, escalation and billing are not available yet.")
-                .font(.callout)
-                .foregroundStyle(theme.muted)
+            var filter = monitor.problemFilter
+            filter[keyPath: keyPath] = hide
+            do { try monitor.setProblemFilter(filter) } catch { errorMessage = "Could not save setting: \(error.localizedDescription)" }
         }
     }
 }
 
-private struct NotBuiltPane: View {
-    let title: String
-    @Environment(\.pollyTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(title).font(.system(size: 20, weight: .bold))
-                PlaceholderTag()
-            }
-            Text("Not built yet.").foregroundStyle(theme.muted)
-        }
-    }
-}
+// MARK: - About
 
 private struct AboutPane: View {
     @Environment(\.pollyTheme) private var theme

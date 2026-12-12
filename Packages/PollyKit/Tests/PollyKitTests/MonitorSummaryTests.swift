@@ -107,7 +107,7 @@ import Testing
     @Test func servicesOnADownHostCanBeShown() {
         let problems = [ServiceProblem.host("a", .down), ServiceProblem(host: "a", service: "HTTP", severity: .critical)]
         let summary = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)],
-                                     hideServicesOnDownHosts: false)
+                                     filter: ProblemFilter(hideServicesOnDownHosts: false))
         #expect(summary.entries.map(\.problem.id).sorted() == ["a/", "a/HTTP"])
     }
 
@@ -138,9 +138,39 @@ import Testing
         let problems = [ServiceProblem.host("a", .down, downtimeDepth: 1),
                         ServiceProblem(host: "b", service: "Disk", severity: .warning, downtimeDepth: 1)]
         let summary = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)],
-                                     hideInDowntime: false)
+                                     filter: ProblemFilter(hideInDowntime: false))
         #expect(summary.entries.map(\.problem.id) == ["a/", "b/Disk"])
         #expect(summary.headline == "Polly is squawking: 1 host down")
+    }
+
+    /// Acknowledged problems are listed unless the user hides them; a hidden acknowledged host doesn't count as down.
+    @Test func acknowledgedProblemsFollowTheFilter() {
+        let problems = [ServiceProblem.host("a", .down, acknowledged: true),
+                        ServiceProblem(host: "b", service: "Disk", severity: .warning, acknowledged: true),
+                        ServiceProblem(host: "c", service: "Load", severity: .warning)]
+        let shown = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)])
+        #expect(shown.entries.map(\.problem.id) == ["a/", "b/Disk", "c/Load"])
+        let hidden = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)],
+                                    filter: ProblemFilter(hideAcknowledged: true))
+        #expect(hidden.entries.map(\.problem.id) == ["c/Load"])
+        #expect(hidden.headline == "Polly is fidgeting: 1 warning")
+    }
+
+    /// Soft states are listed unless the user waits for the last retry; a host that is soft down doesn't count yet.
+    @Test func softStatesFollowTheFilter() {
+        let soft = CheckAttempt(hard: false, current: 1, max: 3)
+        let problems = [ServiceProblem.host("a", .down, checkAttempt: soft),
+                        ServiceProblem(host: "b", service: "Disk", severity: .warning, checkAttempt: soft),
+                        ServiceProblem(host: "c", service: "Load", severity: .warning,
+                                       checkAttempt: CheckAttempt(hard: true, current: 3, max: 3)),
+                        ServiceProblem(host: "d", service: "Feed item", severity: .critical)]
+        let shown = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)])
+        #expect(shown.entries.count == 4)
+        let hidden = MonitorSummary(servers: [nagios], states: [nagios.id: status(down: 1, problems)],
+                                    filter: ProblemFilter(hideSoftStates: true))
+        // Without a retry state (a feed item) a problem counts as confirmed.
+        #expect(hidden.entries.map(\.problem.id) == ["d/Feed item", "c/Load"])
+        #expect(hidden.hostsDown == 0)
     }
 
     /// The same host name on another server is another host.

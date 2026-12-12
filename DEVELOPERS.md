@@ -88,6 +88,7 @@ Options:
 | `--user`, `--password` | `nagiosadmin`, `nagios` | Basic auth login |
 | `--no-auth` | | Accept requests without a login |
 | `--no-rotate` | | Start with automatic status changes paused |
+| `--tls` | | Serve https with a self-signed certificate for `localhost`, made with `openssl` at start |
 | `--token` | `polly-token` | Secret accepted by the Polly feed as `X-API-Key` or `Authorization: Bearer` |
 
 While it runs, press keys in its terminal to change what Polly sees:
@@ -186,6 +187,14 @@ swift test --package-path Packages/PollyKit
 ```sh
 node mock/nagios-mock.mjs --no-rotate &
 POLLY_MOCK_URL=http://localhost:8080 swift test --package-path Packages/PollyKit --filter MockIntegrationTests
+```
+
+`MockTLSIntegrationTests` (Apple platforms only) checks "Verify TLS certificate" against a mock with a self-signed
+certificate. It is skipped unless `POLLY_MOCK_TLS_URL` is set:
+
+```sh
+node mock/nagios-mock.mjs --no-rotate --port 8443 --tls &
+POLLY_MOCK_TLS_URL=https://localhost:8443 swift test --package-path Packages/PollyKit --filter MockTLSIntegrationTests
 ```
 
 `MCPListenerTests` and `MCPServiceTests` open real sockets on `127.0.0.1` (a random port), so they need no

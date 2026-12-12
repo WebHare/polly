@@ -33,6 +33,22 @@ struct SettingsFileTests {
         #expect(try SettingsFile.parse(SettingsFile.render(settings)) == settings)
     }
 
+    /// Off unless the file says otherwise, so acknowledged problems and soft states stay listed as before.
+    @Test func showsAcknowledgedProblemsAndSoftStatesByDefault() throws {
+        let settings = try SettingsFile.parse("servers: []\n")
+        #expect(!settings.hideAcknowledged)
+        #expect(!settings.hideSoftStates)
+        #expect(try SettingsFile.parse("hideAcknowledged: true\n").hideAcknowledged)
+        #expect(try SettingsFile.parse("hideSoftStates: true\n").hideSoftStates)
+        var changed = PollySettings()
+        changed.hideAcknowledged = true
+        changed.hideSoftStates = true
+        #expect(SettingsFile.render(changed).contains("hideAcknowledged: true"))
+        #expect(SettingsFile.render(changed).contains("hideSoftStates: true"))
+        #expect(try SettingsFile.parse(SettingsFile.render(changed)) == changed)
+        #expect(changed.problemFilter == ProblemFilter(hideAcknowledged: true, hideSoftStates: true))
+    }
+
     @Test func roundTripsTrickyStrings() throws {
         let names = ["yes", "a: b", "#hash", "trailing ", "quote\"back\\slash", "ümlaut ✓", "multi\nline", "123", "", "- dash", "ok:"]
         var settings = PollySettings(passwordStorage: .file, showDockIcon: true)

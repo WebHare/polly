@@ -196,5 +196,10 @@ struct ServerStoreTests {
         #expect(reopened.hideInDowntime)
         try reopened.setHideInDowntime(false)
         #expect(try !ServerStore(fileURL: file, credentials: InMemoryCredentialStore()).hideInDowntime)
+        try reopened.setHideAcknowledged(true)
+        try reopened.setHideSoftStates(true)
+        let filter = try ServerStore(fileURL: file, credentials: InMemoryCredentialStore()).problemFilter
+        #expect(filter == ProblemFilter(hideServicesOnDownHosts: false, hideInDowntime: false,
+                                        hideAcknowledged: true, hideSoftStates: true))
     }
 }

@@ -56,6 +56,18 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
     - Why a fixed list: a short list covers both a busy server worth watching closely and a slow feed, without
       letting a typo hammer a server.
     - Kept as `pollSeconds` in `polly.yaml`, only when it isn't the default; any other value is an error.
+  - **Verify TLS certificate** is on by default. Turned off, Polly trusts whatever certificate that source's
+    server presents, such as a self-signed one or one from an internal CA the device doesn't know.
+    - Why: internal Nagios servers often have a certificate of their own; the alternative was plain `http://`,
+      which also sends the password unencrypted.
+    - It applies only to that source; other sources on the same server name still verify.
+    - With it off the password is sent to that server, also when the system doesn't trust its certificate.
+    - For a URL, an untrusted certificate is then no problem; the Certificate check still warns when the
+      certificate expires within two weeks, and says that it isn't verified.
+    - Not shown for a feed file on this Mac.
+    - Kept as `verifyTLS: false` in `polly.yaml` only when off, and shared through iCloud like the interval.
+    - Changing it tests the connection again before saving.
+    - Caveat: the Linux web service always verifies certificates.
 - The URL field is paste-friendly:
   - Pasting `https://user:pass@host/...` moves the (percent-decoded) username and password into their own
     fields and removes them from the URL.
@@ -70,7 +82,7 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
     - Why: the server may be temporarily down or only reachable from another network.
   - For a URL, the test only fails on a critical problem; a certificate that expires soon doesn't block adding
     it.
-- The user can edit a source: its type, name, URL, username, password and poll interval.
+- The user can edit a source: its type, name, URL, username, password, poll interval and certificate verification.
   - macOS: click the pencil next to the source or choose **Edit…** in its context menu; the form opens as
     the "Edit source" modal.
   - iOS: tap the source (not its bell or switch), swipe left and choose **Edit**, or **Edit…** in its context menu;
@@ -181,6 +193,23 @@ sources that are not paused.
     - The MCP `list_problems` tool and the public status follow this setting, like the overview.
     - On by default; "Hide hosts and services in downtime" in the macOS Alerts pane (`hideInDowntime` in
       `polly.yaml`) turns it off, so they are listed with their DOWNTIME marker again.
+  - The user can hide acknowledged problems: "Hide acknowledged problems" in the macOS Alerts pane
+    (`hideAcknowledged` in `polly.yaml`).
+    - Why: someone is already on them.
+    - Off by default, so acknowledged problems stay listed with their ACK marker.
+    - Hidden acknowledged problems don't count in the numbers per severity, and an acknowledged host that is down
+      doesn't count as down.
+    - They stay visible under **All**. The MCP `list_problems` tool and the public status follow this setting.
+  - The user can hide soft states: "Hide soft states" in the macOS Alerts pane (`hideSoftStates` in
+    `polly.yaml`).
+    - A soft state is a problem the monitoring system is still retrying ("SOFT 1/3"); it counts once the last
+      retry confirms it ("HARD 3/3").
+    - Why: a check that fails once and then passes again is noise for some users.
+    - Off by default, so a problem is listed from its first failed check, as before.
+    - Hidden soft states don't count in the numbers per severity, and a host that is soft down doesn't count as
+      down yet. A problem without retries (a URL check or feed item) always counts as confirmed.
+    - It also delays notifications (see [Notifications](#notifications)).
+    - They stay visible under **All**. The MCP `list_problems` tool and the public status follow this setting.
   - The age is "<1m", "3m", "2h", "3d" (largest unit only), refreshed every minute.
     - On macOS, hovering shows the exact duration and the local start time.
     - The age is the time since the service's last state change, so a warning escalating to critical restarts
@@ -333,9 +362,14 @@ sources that are not paused.
       the status that holds it.
   - For a source whose monitoring system reports it (Nagios), a switch turns that system's own notifications
     on or off (see [Notifications on the monitoring system](#notifications-on-the-monitoring-system)).
-- The Settings window has a sidebar with Sources, Alerts, Team, Account and About Polly.
+- The Settings window has a sidebar with Sources, Ignored Hosts, Alerts, MCP and About Polly.
+  - There are no Team or Account panes.
+    - Why: they were placeholders from the design for features that don't exist (on-call schedules,
+      escalation, billing); they come back only when there is something real to put in them.
   - **Sources**: the source list (switch, bell, edit, duplicate, refresh, delete), the Add button and the advanced
     settings (see [Settings and storage](#settings-and-storage)).
+  - **Alerts**: the filters that choose which problems the overview shows and counts (see
+    [Overview](#overview)).
   - **About Polly**: version and build number, **What's New** and every "Did you know?" tip with its
     explanation.
 
@@ -489,7 +523,7 @@ sources that are not paused.
     isn't allowed to see anything.
 - **Related link** only opens `http(s)` links without embedded credentials.
 - Plain `http://` servers are supported, as internal Nagios servers often have no TLS.
-- Caveat: self-signed certificates are not supported yet.
+- Self-signed certificates are supported by turning off **Verify TLS certificate** for that source.
 
 ## URL monitoring
 
@@ -509,6 +543,8 @@ sources that are not paused.
 - An untrusted certificate doesn't hide whether the server answers: the HTTP check continues anyway.
   - Except when a username or password is configured: credentials are never sent to a server with an untrusted
     certificate, and HTTP reports that as the reason it didn't connect.
+  - With **Verify TLS certificate** off for the URL, an untrusted certificate is accepted: it isn't a problem,
+    and credentials are sent.
 
 ## Feeds
 
@@ -578,6 +614,8 @@ sources that are not paused.
   - Notifications are also shown while Polly is in the foreground.
 - Acknowledged problems and problems in scheduled downtime don't notify, including when they recover during the
   downtime.
+- With "Hide soft states" on, a problem notifies only once the last retry confirms it, and a soft state that
+  clears again doesn't notify at all.
 - A failed poll keeps the last known problems, so an outage of the monitoring server itself doesn't report every
   problem as new once it is back.
 - Caveat: notifications only happen while Polly is polling. On iOS that is only while it is in the foreground;
@@ -793,19 +831,14 @@ sources that are not paused.
 
 ## Not built yet
 
-Drawn from the design and tagged as such, but without function:
+Nothing in the apps is tagged PLACEHOLDER or PROTOTYPE at the moment.
 
-- **Notified** in the problem detail (Polly keeps no record of what it notified about).
-- Other monitoring systems in the Type control (Icinga 2, Checkmk, Zabbix).
-- "Verify TLS certificate" in the add-source form.
-- The Alerts pane (PROTOTYPE) apart from "Hide services on hosts that are down" and "Hide hosts and services in
-  downtime": the other filters (hide acknowledged, soft states), notification rules and quiet hours are not saved
-  or applied.
-- The Team pane remains labeled **PLACEHOLDER** and explains the ideas for a future version:
-  - A shared on-call schedule, escalation to the next person if nobody acknowledges an alert, and
-    central billing with Pro features for each team member.
-  - The explanation makes clear that these features are not available yet and offers no working controls.
-- The Account pane.
+Dropped from the design rather than built, so nothing drawn suggests a feature that doesn't exist:
+
+- **Notified** in the problem detail: Polly keeps no record of what it notified about.
+- Other monitoring systems (Icinga 2, Checkmk, Zabbix) in the Type control.
+- Notification rules and quiet hours in the Alerts pane.
+- The Team and Account panes.
 
 ## Versions and updates
 

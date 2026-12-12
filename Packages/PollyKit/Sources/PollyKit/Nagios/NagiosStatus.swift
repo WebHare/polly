@@ -173,9 +173,6 @@ public extension Array where Element == ServiceProblem {
         let down = downHosts
         return filter { $0.isHost || !down.contains($0.host) }
     }
-
-    /// The problems to show without scheduled maintenance: hosts and services in downtime are left out.
-    var hidingDowntime: [ServiceProblem] { filter { $0.downtimeDepth == 0 } }
 }
 
 public struct ServerStatus: Equatable, Sendable {

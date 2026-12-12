@@ -24,8 +24,8 @@ through TestFlight and the App Store, which also deliver its updates.
   through an MCP server on this Mac. Off by default; Settings → MCP turns it on and shows the command for Claude
   Code. Assistants can only read.
 - **About Polly** (macOS) and **Settings** (iOS) show the version and what's new.
-- Parts of the design that are drawn but don't work yet carry an orange PLACEHOLDER or PROTOTYPE tag, such as
-  recheck and most of the Alerts pane.
+- **Alerts** (macOS settings): hide services on hosts that are down, hosts and services in downtime,
+  acknowledged problems, and soft states that are still being retried.
 
 For a TV, browser or tablet there is also the read-only [Polly web dashboard](#web-dashboard).
 

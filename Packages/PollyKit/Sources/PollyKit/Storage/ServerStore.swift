@@ -110,6 +110,16 @@ public final class ServerStore: @unchecked Sendable {
         try withSettings { $0.hideInDowntime = hide }
     }
 
+    public func setHideAcknowledged(_ hide: Bool) throws {
+        try withSettings { $0.hideAcknowledged = hide }
+    }
+
+    public func setHideSoftStates(_ hide: Bool) throws {
+        try withSettings { $0.hideSoftStates = hide }
+    }
+
+    public var problemFilter: ProblemFilter { read(\.problemFilter) }
+
     public var syncWithICloud: Bool { read(\.syncWithICloud) }
 
     // MARK: - MCP

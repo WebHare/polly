@@ -9,6 +9,8 @@ public struct FeedClient: MonitorBackend {
     public var url: URL
     public var credentials: SourceCredentials
     public var session: URLSession
+    /// When false, the server's certificate is accepted even if the system doesn't trust it (see `NagiosServer`).
+    public var verifyTLS = true
     /// Records every request and response when set.
     public var wireLog: WireLog?
 
@@ -59,7 +61,7 @@ public struct FeedClient: MonitorBackend {
             let session = URLSession(configuration: session.configuration, delegate: RedirectRefuser(), delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
             #endif
-            (data, response) = try await session.data(for: request, delegate: RedirectRefuser())
+            (data, response) = try await session.data(for: request, delegate: RedirectRefuser(trustsAnyCertificate: !verifyTLS))
         } catch {
             wireLog?.record(request: request, status: nil, body: nil, error: error.localizedDescription)
             throw FeedError.transport(error.localizedDescription)

@@ -85,6 +85,13 @@ struct ServerFormView: View {
                     Picker("Poll every", selection: $model.pollInterval) {
                         ForEach(PollInterval.allCases) { Text($0.label).tag($0) }
                     }
+                    if !model.isFile {
+                        Toggle("Verify TLS certificate", isOn: $model.verifyTLS)
+                    }
+                } footer: {
+                    if !model.isFile && !model.verifyTLS {
+                        Text("Polly trusts whatever certificate this source presents, such as a self-signed one.")
+                    }
                 }
                 .listRowBackground(theme.surface)
 

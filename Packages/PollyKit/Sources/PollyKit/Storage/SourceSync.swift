@@ -11,6 +11,7 @@ public struct SyncedSource: Equatable, Sendable {
     public var username: String
     public var enabled: Bool
     public var pollInterval: PollInterval
+    public var verifyTLS: Bool
 
     public init(_ server: NagiosServer) {
         id = server.id
@@ -20,6 +21,7 @@ public struct SyncedSource: Equatable, Sendable {
         username = server.username
         enabled = server.enabled
         pollInterval = server.pollInterval
+        verifyTLS = server.verifyTLS
     }
 
     /// This source on a device: its shared fields, with the device's own pause and bell when it had the source.
@@ -32,6 +34,7 @@ public struct SyncedSource: Equatable, Sendable {
         server.username = username
         server.enabled = enabled
         server.pollInterval = pollInterval
+        server.verifyTLS = verifyTLS
         return server
     }
 
@@ -60,6 +63,9 @@ public struct SyncedSource: Equatable, Sendable {
             if source.pollInterval != .default {
                 out += "    pollSeconds: \(source.pollInterval.rawValue)\n"
             }
+            if !source.verifyTLS {
+                out += "    verifyTLS: false\n"
+            }
         }
         return out
     }
@@ -74,6 +80,7 @@ public struct SyncedSource: Equatable, Sendable {
                 var username: String
                 var enabled: Bool
                 var pollSeconds: Int?
+                var verifyTLS: Bool?
             }
             var version: Int
             var sources: [Source]
@@ -98,6 +105,7 @@ public struct SyncedSource: Equatable, Sendable {
             source.enabled = entry.enabled
             // A newer Polly may offer an interval this one doesn't know.
             source.pollInterval = entry.pollSeconds.flatMap(PollInterval.init(rawValue:)) ?? .default
+            source.verifyTLS = entry.verifyTLS ?? true
             return source
         }
     }

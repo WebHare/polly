@@ -2,7 +2,7 @@
 // Mock Nagios server for testing Polly. No dependencies; needs Node 18+.
 //
 //   node mock/nagios-mock.mjs [--port 8080] [--interval 15] [--user nagiosadmin] [--password nagios] [--token polly-token]
-//                             [--no-auth] [--no-rotate]
+//                             [--no-auth] [--no-rotate] [--tls]
 //
 // Serves /nagios/cgi-bin/statusjson.cgi (programstatus, hostcount, servicecount, servicelist, hostlist, host)
 // with made-up hosts/services that slowly rotate through OK/WARNING/CRITICAL/UNKNOWN and host DOWN/UNREACHABLE.
@@ -17,6 +17,8 @@
 // - program-wide notifications show as enable_notifications in programstatus; commands 11 and 12 need
 //   authorized_for_system_commands (systemCommands=off refuses them) and take a comment only when CMT_ asks for one
 // --no-rotate starts with automatic rotation paused.
+// --tls serves https with a self-signed certificate for localhost (made with openssl at start), like an internal
+// Nagios with its own certificate.
 //
 // Also serves /polly/feed.json: the same checks as a Polly feed (doc/feed-format.md), one item per service that
 // is not OK and per host that is down, and one OK item (okItems) per service that is OK. It accepts the Basic login, or --token as "Authorization: Bearer <token>"
@@ -32,7 +34,12 @@
 //   /redirect/<path>                                      302 to /<path>
 // Press "h" in the terminal for keyboard controls.
 
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
 import http from "node:http";
+import https from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 
@@ -45,8 +52,19 @@ const { values: opts } = parseArgs({
     token: { type: "string", default: "polly-token" },
     "no-auth": { type: "boolean", default: false },
     "no-rotate": { type: "boolean", default: false },
+    tls: { type: "boolean", default: false },
   },
 });
+const scheme = opts.tls ? "https" : "http";
+
+/// A self-signed certificate for localhost, so clients have to trust it explicitly.
+function selfSignedCertificate() {
+  const dir = mkdtempSync(join(tmpdir(), "nagios-mock-"));
+  const key = join(dir, "key.pem"), cert = join(dir, "cert.pem");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "30",
+    "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"], { stdio: "ignore" });
+  return { key: readFileSync(key), cert: readFileSync(cert) };
+}
 
 // statusjson.cgi bit values (nagios include/statusdata.h)
 const SERVICE = { pending: 1, ok: 2, warning: 4, unknown: 8, critical: 16 };
@@ -351,7 +369,7 @@ function checkFeedAuth(req) {
 // Polly feed (doc/feed-format.md)
 
 function feed(req) {
-  const origin = `http://${req.headers.host ?? `localhost:${opts.port}`}`;
+  const origin = `${scheme}://${req.headers.host ?? `localhost:${opts.port}`}`;
   const link = (params) => `${origin}/nagios/cgi-bin/extinfo.cgi?${new URLSearchParams(params)}`;
   const iso = (ms) => new Date(ms).toISOString();
   const items = [];
@@ -855,7 +873,7 @@ function handleControl(url) {
 // ---------------------------------------------------------------------------------------------
 // Router
 
-const server = http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   state.requests++;
   const url = new URL(req.url, "http://localhost");
   const send = (code, body, headers = {}) => {
@@ -904,7 +922,8 @@ const server = http.createServer(async (req, res) => {
     headers["Set-Cookie"] = `NagFormId=${formId}; SameSite=Strict; HttpOnly`;
   }
   sendHTML(commandForm(fields, formId), headers);
-});
+};
+const server = opts.tls ? https.createServer(selfSignedCertificate(), handler) : http.createServer(handler);
 
 // ---------------------------------------------------------------------------------------------
 // Terminal UI
@@ -1001,9 +1020,9 @@ function quit() {
 
 server.listen(Number(opts.port), () => {
   const auth = state.auth ? `${encodeURIComponent(opts.user)}:${encodeURIComponent(opts.password)}@` : "";
-  console.log(`Mock Nagios listening on http://localhost:${opts.port}/nagios/cgi-bin/statusjson.cgi`);
-  console.log(`Add it to Polly with:  http://${auth}localhost:${opts.port}/`);
-  console.log(`Polly feed:            http://localhost:${opts.port}/polly/feed.json  (header X-API-Key: ${opts.token})`);
+  console.log(`Mock Nagios listening on ${scheme}://localhost:${opts.port}/nagios/cgi-bin/statusjson.cgi`);
+  console.log(`Add it to Polly with:  ${scheme}://${auth}localhost:${opts.port}/`);
+  console.log(`Polly feed:            ${scheme}://localhost:${opts.port}/polly/feed.json  (header X-API-Key: ${opts.token})`);
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(true);
     process.stdin.setEncoding("utf8");
