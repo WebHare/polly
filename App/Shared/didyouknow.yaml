@@ -101,12 +101,6 @@ tips:
       link never holds a password. See
       [Add to Polly links](https://github.com/WebHare/polly/blob/main/doc/add-to-polly.md).
 
-  - title: Polly can hang on the wall.
-    description: >-
-      The **Polly web dashboard** shows the same overview in a browser, for a TV or a tablet. It is
-      read-only and runs on macOS or Linux. See the
-      [README](https://github.com/WebHare/polly#web-dashboard).
-
   - title: polly.yaml is plain text.
     description: >-
       Polly keeps its sources and settings in **polly.yaml**. You can edit it while Polly isn't running, for

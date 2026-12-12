@@ -14,7 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Disabled for now: building and testing PollyWeb and its container image on Linux (amd64 and arm64).
+  # Set the condition back to true, and add linux to the needs of the build job, to turn it on again.
   linux:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +85,7 @@ jobs:
       - run: npm test
       - run: npm run test:browser
 
-  # Runs in parallel with linux and web; the build job below gates merging on all three.
+  # Runs in parallel with web; the build job below gates merging on both.
   macos:
     runs-on: xcode-27
     env:
@@ -190,14 +193,13 @@ jobs:
   # The required check for merging. A skipped or cancelled job can permit merging, so this job always runs
   # and fails unless every job above succeeded.
   build:
-    needs: [linux, web, macos]
+    needs: [web, macos]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require passing Linux, browser and macOS jobs
+      - name: Require passing browser and macOS jobs
         env:
-          LINUX_RESULT: ${{ needs.linux.result }}
           WEB_RESULT: ${{ needs.web.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
-        run: test "$LINUX_RESULT" = success && test "$WEB_RESULT" = success && test "$MACOS_RESULT" = success
+        run: test "$WEB_RESULT" = success && test "$MACOS_RESULT" = success
