@@ -271,7 +271,7 @@ public final class ServerFormModel {
     }
 
     private func parse(_ text: String) -> ParsedServerURL? {
-        ServerURLParser.parse(text, keepPath: !kind.urlIsMonitoringSystem, allowFile: kind == .feed)
+        ServerURLParser.parse(text, kind: kind)
     }
 }
 

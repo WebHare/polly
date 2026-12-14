@@ -21,6 +21,7 @@ struct ServerFormView: View {
     private var kindTitle: String {
         switch model.kind {
         case .nagios: "Nagios Server"
+        case .icinga: "Icinga Server"
         case .url: "URL"
         case .feed: "Feed"
         }
@@ -46,6 +47,8 @@ struct ServerFormView: View {
                             Text("Polly reads the feed from \(url.absoluteString)")
                         case .nagios:
                             Text("Status is read from \(url.appending(path: "nagios/cgi-bin/statusjson.cgi").absoluteString)")
+                        case .icinga:
+                            Text("Status is read from the Icinga 2 API at \(url.appending(path: "v1").absoluteString), as an API user that may query hosts, services and status.")
                         }
                     }
                 }
@@ -69,7 +72,7 @@ struct ServerFormView: View {
                             .textContentType(.password)
                     }
                 } header: {
-                    Text(model.kind == .nagios ? "Credentials" : "Credentials (optional)")
+                    Text(model.kind.urlIsMonitoringSystem ? "Credentials" : "Credentials (optional)")
                 } footer: {
                     if let problem = model.headerNameProblem, !model.headerName.isEmpty {
                         Text(problem).foregroundStyle(theme.severityText(.critical))

@@ -1,12 +1,14 @@
 import Foundation
 
-// Everything the app needs from a monitoring system. Implemented by Nagios, by a plain "check this URL"
+// Everything the app needs from a monitoring system. Implemented by Nagios, Icinga, by a plain "check this URL"
 // backend and by Polly feeds, so nothing in here may mention CGI names, HTML or Nagios status bits.
 
 /// The type of monitoring system a server runs. Stored as `type` in polly.yaml.
 public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     /// A Nagios server, read through statusjson.cgi.
     case nagios
+    /// An Icinga 2 server, read through its REST API (`IcingaClient`).
+    case icinga
     /// A website checked by Polly itself: DNS, HTTP and certificate (`URLMonitor`).
     case url
     /// A JSON document listing what needs attention, in Polly's own format (`FeedClient`, doc/feed-format.md).
@@ -18,6 +20,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var displayName: String {
         switch self {
         case .nagios: "Nagios"
+        case .icinga: "Icinga"
         case .url: "URL"
         case .feed: "Feed"
         }
@@ -27,6 +30,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var urlPlaceholder: String {
         switch self {
         case .nagios: "https://nagios.example.com"
+        case .icinga: "https://icinga.example.com:5665"
         case .url: "https://www.example.com/"
         case .feed: "https://portal.example.com/polly/feed.json"
         }
@@ -36,18 +40,20 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var openLabel: String {
         switch self {
         case .nagios: "Open in Nagios"
+        case .icinga: "Open in Icinga"
         case .url, .feed: "Open in browser"
         }
     }
 
     /// Whether the URL entered for this kind points at a monitoring system (and is cut back to its base
     /// URL) rather than being the address to check.
-    public var urlIsMonitoringSystem: Bool { self == .nagios }
+    public var urlIsMonitoringSystem: Bool { self == .nagios || self == .icinga }
 
     /// What a backend of this kind supports, known without creating it (which reads the password).
     public var capabilities: BackendCapabilities {
         switch self {
         case .nagios: [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails, .recheck, .allChecks]
+        case .icinga: [.hostDetails, .allChecks]
         case .url: []
         case .feed: [.links, .allChecks]
         }

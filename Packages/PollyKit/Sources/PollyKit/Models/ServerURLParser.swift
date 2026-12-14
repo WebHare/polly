@@ -48,6 +48,33 @@ public enum ServerURLParser {
         return ParsedServerURL(baseURL: baseURL, username: username, password: password)
     }
 
+    /// What the URL field means for `kind`: the base URL of a monitoring system, the URL to check, or a feed.
+    public static func parse(_ input: String, kind: BackendKind) -> ParsedServerURL? {
+        guard kind == .icinga else {
+            return parse(input, keepPath: !kind.urlIsMonitoringSystem, allowFile: kind == .feed)
+        }
+        // Icinga's API has a port of its own (5665): without one typed, that is meant, as Icinga Web on the usual port
+        // has no API. A pasted API or Icinga Web link is cut back at /v1 or /icingaweb2.
+        guard let parsed = parse(input), var components = URLComponents(url: parsed.baseURL, resolvingAgainstBaseURL: false)
+        else { return nil }
+        var segments = components.path.split(separator: "/", omittingEmptySubsequences: true)
+        if let idx = segments.firstIndex(where: { $0 == "v1" || $0 == "icingaweb2" }) { segments = Array(segments[..<idx]) }
+        components.path = segments.isEmpty ? "" : "/" + segments.joined(separator: "/")
+        if components.port == nil, !hasExplicitPort(input) { components.port = 5665 }
+        guard let url = components.url else { return nil }
+        return ParsedServerURL(baseURL: url, username: parsed.username, password: parsed.password)
+    }
+
+    /// Whether the authority in `input` has a port, also the scheme's default one (`https://x:443`), which
+    /// URLComponents keeps but this makes explicit.
+    private static func hasExplicitPort(_ input: String) -> Bool {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let scheme = text.range(of: "://") { text = String(text[scheme.upperBound...]) }
+        let authority = text.prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+        let hostPort = authority.split(separator: "@").last ?? authority[...]
+        return hostPort.range(of: #":\d+$"#, options: .regularExpression) != nil
+    }
+
     /// Users will often paste a link to the Nagios UI itself (`/nagios/`, `/nagios/cgi-bin/status.cgi`, ...).
     /// We append `/nagios/cgi-bin/statusjson.cgi` ourselves, so cut the path at `/nagios`.
     static func stripNagiosSuffix(_ path: String) -> String {

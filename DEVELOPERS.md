@@ -173,6 +173,11 @@ state change and a sticky one on recovery, and downtimes count in `scheduled_dow
 effect. Press `s` to see the acknowledgements and downtimes. What the mock leaves out is listed under "Where the
 mock differs" in [doc/nagios-protocol.md](doc/nagios-protocol.md).
 
+The same mock is also an Icinga 2 server: it serves the Icinga 2 REST API under `/v1` with the same hosts and
+services and the same login. To try it, add an **Icinga** source with the URL `http://localhost:8080` (with the
+port, or Polly uses Icinga's 5665). See [doc/icinga-protocol.md](doc/icinga-protocol.md) for what it does and
+leaves out.
+
 ## Tests
 
 Unit tests:
@@ -181,7 +186,8 @@ Unit tests:
 swift test --package-path Packages/PollyKit
 ```
 
-`MockIntegrationTests` runs the real `NagiosClient` against the mock. The suite is skipped unless
+`MockIntegrationTests` runs the real `NagiosClient` against the mock, and its nested `Icinga` suite the real
+`IcingaClient` against the mock's Icinga 2 API. The suite is skipped unless
 `POLLY_MOCK_URL` is set. Start the mock with rotation paused, so that statuses don't change during a test:
 
 ```sh
