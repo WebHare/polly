@@ -4,6 +4,8 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
 ### Added
 
 - **Icinga servers** as a new type of source: problems, counts, host details and the All list. Connect with your
