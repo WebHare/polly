@@ -51,6 +51,12 @@ public final class ServerFormModel {
             checkState = .idle
         }
     }
+    /// The entry of the Type control: picking another type starts with its default connection, picking the same
+    /// type keeps the connection chosen.
+    public var typeChoice: BackendKind {
+        get { kind.typeChoice }
+        set { if newValue != kind.typeChoice { kind = newValue } }
+    }
     public var name = ""
     public var username = ""
     /// The password, or the header value with `.header` authentication.

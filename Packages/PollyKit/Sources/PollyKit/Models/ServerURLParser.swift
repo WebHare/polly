@@ -50,6 +50,7 @@ public enum ServerURLParser {
 
     /// What the URL field means for `kind`: the base URL of a monitoring system, the URL to check, or a feed.
     public static func parse(_ input: String, kind: BackendKind) -> ParsedServerURL? {
+        if kind == .icinga { return parseIcingaWeb(input) }
         guard kind == .icingaAPI else {
             return parse(input, keepPath: !kind.urlIsMonitoringSystem, allowFile: kind == .feed)
         }
@@ -61,6 +62,22 @@ public enum ServerURLParser {
         if let idx = segments.firstIndex(where: { $0 == "v1" || $0 == "icingaweb2" }) { segments = Array(segments[..<idx]) }
         components.path = segments.isEmpty ? "" : "/" + segments.joined(separator: "/")
         if components.port == nil, !hasExplicitPort(input) { components.port = 5665 }
+        guard let url = components.url else { return nil }
+        return ParsedServerURL(baseURL: url, username: parsed.username, password: parsed.password)
+    }
+
+    /// Icinga Web: the address up to and including `/icingaweb2`, or, for Icinga Web at the root of its host, up to
+    /// the first of its own pages (`/icingadb`, `/dashboard`, ...). A pasted link to any page then just works.
+    private static func parseIcingaWeb(_ input: String) -> ParsedServerURL? {
+        guard let parsed = parse(input), var components = URLComponents(url: parsed.baseURL, resolvingAgainstBaseURL: false)
+        else { return nil }
+        var segments = components.path.split(separator: "/", omittingEmptySubsequences: true)
+        if let idx = segments.firstIndex(of: "icingaweb2") {
+            segments = Array(segments[...idx])
+        } else if let idx = segments.firstIndex(where: { ["icingadb", "dashboard", "monitoring", "authentication"].contains($0) }) {
+            segments = Array(segments[..<idx])
+        }
+        components.path = segments.isEmpty ? "" : "/" + segments.joined(separator: "/")
         guard let url = components.url else { return nil }
         return ParsedServerURL(baseURL: url, username: parsed.username, password: parsed.password)
     }

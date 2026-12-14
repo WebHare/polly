@@ -10,8 +10,12 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
 - A user can monitor four types of source:
   - Why "source" and not "server": the hosts Polly reports on are servers too, so "server" was ambiguous.
   - **Nagios server**: status is read from the server's Nagios installation (Nagios 4.4 or newer).
-  - **Icinga server**: status is read from the Icinga 2 REST API.
-    - Read-only for now: no links to Icinga Web, no acknowledgements, downtime, recheck or program-wide
+  - **Icinga server**: status is read from Icinga 2, connected one of two ways:
+    - **Icinga Web login** (the default): Icinga Web 2 with its Icinga DB module, with the user's own login.
+      - Why the default: the user sees exactly what Icinga Web shows them, with the rights Icinga Web gives them,
+        and Icinga Web is usually reachable where the API isn't.
+    - **REST API user**: the Icinga 2 REST API, with an API user from Icinga's configuration.
+    - Read-only for now, either way: no links to Icinga Web, no acknowledgements, downtime, recheck or program-wide
       notifications. Those are offered for an Icinga source only once they work.
   - **URL**: Polly checks a website itself, with no monitoring system behind it.
   - **Feed**: a server lists what needs attention (such as SLA tickets) in Polly's JSON feed format.
@@ -34,8 +38,11 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
     "Add Feed".
   - The URL placeholder and the explanation adapt to the type:
     - Nagios: the `statusjson.cgi` URL that will be read.
-    - Icinga: that the Icinga 2 API is read, usually on port 5665, with an API user that may query hosts,
-      services and status.
+    - Icinga Web login: that Icinga Web is read with the user's own login.
+    - Icinga REST API user: that the Icinga 2 API is read, usually on port 5665, with an API user that may query
+      hosts, services and status.
+  - Choosing Icinga shows **Connect as** (Icinga Web login / REST API user), which decides the URL, the placeholder
+    and the explanation. Switching to another type and back starts with Icinga Web login again.
     - URL: that the host resolves, that the URL answers and (https only) that the certificate is valid for at
       least two more weeks.
     - Feed: that it is a JSON feed in Polly's format, read from the URL as entered.
@@ -81,7 +88,9 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - The fragment is always removed.
   - Nagios: query and anything from `/nagios` onwards are removed, so a pasted link to the Nagios web UI just
     works. The user enters the base URL; Polly appends `/nagios/cgi-bin/statusjson.cgi`.
-  - Icinga: query and anything from `/v1` or `/icingaweb2` onwards are removed. Without a port Polly uses 5665.
+  - Icinga Web: the URL is kept up to and including `/icingaweb2`, or up to Icinga Web's own pages (`/icingadb`,
+    `/dashboard`, ...) when Icinga Web runs at the root of its host, so a pasted link to any Icinga Web page works.
+  - Icinga REST API: query and anything from `/v1` or `/icingaweb2` onwards are removed. Without a port Polly uses 5665.
     - Why: the API has a port of its own; Icinga Web on the usual port has no API. A typed port is kept, for an
       API behind a reverse proxy.
   - URL and feed: the path and query are kept as entered.

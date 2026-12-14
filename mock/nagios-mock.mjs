@@ -549,6 +549,132 @@ function icingaStatus(component) {
   return icingaError(404, "No objects found.");
 }
 
+// ---------------------------------------------------------------------------------------------
+// Icinga Web 2 with the icingadb module (/icingaweb2/icingadb/...), with the same hosts and services. Follows
+// icingadb-web 1.5 (library/Icingadb/Web/Controller.php, Data/JsonResultSetUtils.php, Model/*); see
+// doc/icinga-protocol.md.
+// - JSON only for exactly "Accept: application/json" (or format=json); otherwise the HTML page
+// - a list is a bare JSON array with every row (no paging without limit=), each with its nested state; a service
+//   also nests its host
+// - soft_state: host 0 UP / 1 DOWN, service 0..3, 99 pending; unreachable is is_reachable false
+// - times are ISO 8601 in UTC with milliseconds; flags are true/false
+// - every query parameter that isn't format, limit, page, sort or columns is a filter (column=value, y/n for flags)
+// - icingadb/tactical: two rows of SUM()s, one for hosts and one for services, that don't tell down from unreachable
+
+const iso = (ms) => new Date(ms).toISOString().replace("Z", "+00:00");
+const WEB_HOST_STATE = { [HOST.up]: 0, [HOST.down]: 1, [HOST.unreachable]: 1, [HOST.pending]: 99 };
+const WEB_SERVICE_STATE = { [SERVICE.ok]: 0, [SERVICE.warning]: 1, [SERVICE.critical]: 2, [SERVICE.unknown]: 3, [SERVICE.pending]: 99 };
+
+function webState(softState, isProblem, reachable, ack, depth, lastChange, checkedAt, attempt, output, longOutput) {
+  const pending = softState === 99;
+  return {
+    state_type: "hard", soft_state: softState, hard_state: softState, previous_soft_state: 0, previous_hard_state: 0,
+    check_attempt: attempt, severity: 0, output: pending ? null : output, long_output: pending ? null : longOutput,
+    performance_data: null, is_problem: isProblem, is_handled: ack || depth > 0 || !reachable, is_reachable: reachable,
+    is_flapping: false, is_overdue: false, is_acknowledged: ack, in_downtime: depth > 0,
+    last_update: pending ? null : iso(checkedAt), last_state_change: iso(lastChange), next_check: iso(Date.now() + 45_000),
+  };
+}
+
+function webHost(name, h) {
+  const checkedAt = h.checkedAt ?? Date.now() - Math.floor(Math.random() * 60_000);
+  const soft = WEB_HOST_STATE[h.status];
+  return {
+    name, name_ci: name, display_name: name, address: "10.0.0.1", max_check_attempts: 10, notifications_enabled: true,
+    state: webState(soft, soft === 1, h.status !== HOST.unreachable, h.ack != null, downtimeDepth(name), h.lastChange, checkedAt,
+                    h.status === HOST.up ? 1 : 10,
+                    h.status === HOST.up ? "PING OK - Packet loss = 0%, RTA = 0.42 ms" : "PING CRITICAL - Packet loss = 100%", null),
+  };
+}
+
+function webService(s) {
+  const checkedAt = s.checkedAt ?? Date.now() - Math.floor(Math.random() * 60_000);
+  const soft = WEB_SERVICE_STATE[s.status];
+  return {
+    name: s.name, display_name: s.name, max_check_attempts: 3, notifications_enabled: true,
+    host: webHost(s.host, hosts.get(s.host)),
+    state: webState(soft, soft >= 1 && soft <= 3, hosts.get(s.host).status === HOST.up, s.ack != null, downtimeDepth(s.host, s.name),
+                    s.lastChange, checkedAt, 1, OUTPUT[s.status], `Checked ${s.name} on ${s.host}\nResponse time 0.042s`),
+  };
+}
+
+/// The value at a filter or column path such as host.state.is_problem, from a host or service row.
+function webValue(type, row, path) {
+  const parts = path.split(".");
+  if (parts[0] === type) parts.shift();
+  else if (type === "service" && parts[0] === "host") row = row.host, parts.shift();
+  else return undefined;
+  for (const p of parts) row = row?.[p];
+  return row;
+}
+
+const WEB_CONTROLS = new Set(["format", "limit", "page", "sort", "columns", "view"]);
+
+function webList(type, params) {
+  let rows = type === "host" ? [...hosts].map(([n, h]) => webHost(n, h)) : services.map(webService);
+  for (const [key, raw] of params) {
+    if (WEB_CONTROLS.has(key)) continue;
+    const sample = rows[0] ?? (type === "host" ? webHost("x", { status: HOST.up, lastChange: 0 }) : null);
+    if (sample && webValue(type, sample, key) === undefined) {
+      // The column is only resolved once the rows are read, after the 200 and "[" went out.
+      return [200, `[<br />\n<b>Fatal error</b>: Uncaught ipl\\Orm\\Exception\\InvalidColumnException: Can't resolve column "${key}"`];
+    }
+    const value = raw === "y" ? true : raw === "n" ? false : raw;
+    rows = rows.filter((r) => String(webValue(type, r, key)) === String(value));
+  }
+  const columns = params.get("columns");
+  if (columns && columns !== `${type}.name,${type}.state.output`) {
+    rows = rows.map((r) => {
+      const out = {};
+      for (const path of columns.split(",")) {
+        const parts = path.split(".").slice(1);
+        let src = r, dst = out;
+        parts.forEach((p, i) => {
+          if (i === parts.length - 1) dst[p] = src?.[p];
+          else (dst[p] ??= {}), (dst = dst[p]), (src = src?.[p]);
+        });
+      }
+      return out;
+    });
+  }
+  return [200, rows];
+}
+
+function webTactical() {
+  const h = { type: "host_state", hosts_up: 0, hosts_pending: 0, hosts_down_handled: 0, hosts_down_unhandled: 0, hosts_total: 0 };
+  for (const [name, host] of hosts) {
+    h.hosts_total++;
+    const row = webHost(name, host).state;
+    if (row.soft_state === 0) h.hosts_up++;
+    else if (row.soft_state === 99) h.hosts_pending++;
+    else if (row.is_handled || !row.is_reachable) h.hosts_down_handled++;
+    else h.hosts_down_unhandled++;
+  }
+  const s = { type: "service_state", services_ok: 0, services_pending: 0, services_total: 0 };
+  for (const kind of ["warning", "critical", "unknown"]) s[`services_${kind}_handled`] = s[`services_${kind}_unhandled`] = 0;
+  for (const svc of services) {
+    s.services_total++;
+    const row = webService(svc).state;
+    if (row.soft_state === 0) s.services_ok++;
+    else if (row.soft_state === 99) s.services_pending++;
+    else s[`services_${["", "warning", "critical", "unknown"][row.soft_state]}_${row.is_handled || !row.is_reachable ? "handled" : "unhandled"}`]++;
+  }
+  // SUM()s come back as strings from MySQL; the other half of each row is null (a UNION of both summaries).
+  const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? String(v) : v]));
+  return [200, [{ ...str(h), services_ok: null }, { ...str(s), hosts_up: null }]];
+}
+
+function handleIcingaWeb(req, url) {
+  const route = url.pathname.replace(/^\/icingaweb2\/icingadb\//, "").replace(/\/+$/, "");
+  const json = req.headers.accept === "application/json" || url.searchParams.get("format") === "json";
+  if (!json) return [200, "<!DOCTYPE html><html><head><title>Icinga Web 2</title></head><body>Icinga DB</body></html>", "text/html"];
+  if (route === "hosts") return webList("host", url.searchParams);
+  if (route === "services") return webList("service", url.searchParams);
+  if (route === "tactical") return webTactical();
+  if (route === "host" || route === "service") return [400, { status: "error", message: "This route does not support the requested output format" }];
+  return [404, { status: "error", message: `Page not found: ${url.pathname}` }];
+}
+
 async function handleIcinga(req, url) {
   const path = url.pathname.replace(/\/+$/, "").split("/").slice(2).map(decodeURIComponent);
   const method = req.method === "POST" && req.headers["x-http-method-override"] ? req.headers["x-http-method-override"].toUpperCase() : req.method;
@@ -1046,6 +1172,16 @@ const handler = async (req, res) => {
     return send(200, feed(req));
   }
 
+  if (url.pathname.startsWith("/icingaweb2/")) {
+    // Apache's Basic authentication in front of Icinga Web, as on icinga.webhare.net.
+    if (!checkAuth(req)) return send(401, "<html><body><h1>Unauthorized</h1></body></html>", { "Content-Type": "text/html", "WWW-Authenticate": 'Basic realm="Icinga Web 2"' });
+    if (state.fault === "redirect") return send(302, "", { Location: "/icingaweb2/authentication/login" });
+    if (state.fault === "503") return send(503, "<html>Service Unavailable</html>", { "Content-Type": "text/html" });
+    if (state.fault === "hang") return;
+    if (!url.pathname.startsWith("/icingaweb2/icingadb/")) return send(404, "<html>Not found</html>", { "Content-Type": "text/html" });
+    const [code, body, type] = handleIcingaWeb(req, url);
+    return send(code, body, type ? { "Content-Type": type } : {});
+  }
   if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
     if (!checkAuth(req)) return send(401, { error: 401, status: "Unauthorized. Please check your user credentials." }, { "WWW-Authenticate": 'Basic realm="Icinga 2"' });
     if (state.fault === "auth") return send(401, { error: 401, status: "Unauthorized. Please check your user credentials." });

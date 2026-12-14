@@ -16,15 +16,15 @@ Packages/PollyKit/          Platform-independent logic + unit tests
   Models/                   NagiosServer, ServerURLParser (splits user:pass@ out of pasted URLs), DidYouKnow (tips, rotation)
   Storage/                  polly.yaml reader/writer (Yams), ServerStore, keychain CredentialStore, iCloud SourceSync, WireLog
   Nagios/                   NagiosClient: statusjson.cgi (status), extinfo.cgi (links), cmd.cgi (commands)
-  Icinga/                   IcingaClient: the Icinga 2 REST API (status, host details, all checks)
+  Icinga/                   IcingaWebClient: Icinga Web's icingadb pages; IcingaClient: the Icinga 2 REST API
   URLCheck/                 URLMonitor: checks a URL's DNS, HTTP answer and certificate from the device
   Feed/                     FeedClient + FeedDocument: reads a Polly feed (doc/feed-format.md)
   Monitoring/               MonitorBackend (what a monitoring system has to offer), MonitorModel (polling),
                             NotificationPolicy, ServerFormModel (add/edit-server form logic)
 .mcp.json                   Enables XcodeBuildMCP for Claude Code in this project
-mock/nagios-mock.mjs        Mock Nagios server for testing, which also serves a Polly feed and the Icinga 2 API (see DEVELOPERS.md)
+mock/nagios-mock.mjs        Mock Nagios server for testing, which also serves a Polly feed, Icinga Web and the Icinga 2 API (see DEVELOPERS.md)
 doc/feed-format.md          The JSON format of a Polly feed, for whoever builds one
-doc/icinga-protocol.md      The parts of the Icinga 2 API that Polly uses, and their quirks
+doc/icinga-protocol.md      The parts of Icinga Web and the Icinga 2 API that Polly uses, and their quirks
 ```
 
 ## Design decisions
@@ -120,8 +120,12 @@ doc/icinga-protocol.md      The parts of the Icinga 2 API that Polly uses, and t
   another system (Icinga, or a plain "is this URL up" check) is a new type plus a case in `BackendKind`.
 - **Each server has a `type` in `polly.yaml`** (`nagios`, also the default when the key is missing). An
   unknown type is an error rather than silently treated as Nagios.
-- **Four types: `nagios`, `icinga-api` (Icinga 2 through its REST API), `url` and `feed`.** On iOS **Add** is a menu that picks the type; on macOS the
-  Type control in the add-server card does. The form adapts its placeholder and explanation to it.
+- **Five types in `polly.yaml`: `nagios`, `icinga` (Icinga Web), `icinga-api` (the Icinga 2 REST API), `url` and
+  `feed`.** On iOS **Add** is a menu that picks the type; on macOS the Type control in the add-server card does. The
+  form adapts its placeholder and explanation to it.
+  - The two Icinga types are one entry there (`BackendKind.typeChoices`), with **Connect as** to pick between them
+    (`connectionChoices`). They stay separate types because they support different things (`capabilities`) and
+    take a different URL.
 - **Commands are prepared, then submitted.** `prepareCommand` only reads what the server needs (for
   Nagios: its form); nothing changes on the server until `submit`, and a submit is never retried.
   `recheck` has nothing for the user to fill in, so it fetches the form and posts it once in one call, like
@@ -174,9 +178,19 @@ doc/icinga-protocol.md      The parts of the Icinga 2 API that Polly uses, and t
 
 ### Talking to Icinga
 
-- **Only the Icinga 2 REST API** (`<url>/v1/...`, port 5665 by default), not Icinga Web 2 or Icinga DB Web: the
-  API is documented and stable, and needs nothing installed. The cost is a separate login (an `ApiUser`) and a
-  certificate from Icinga's own CA. Details and quirks are in [icinga-protocol.md](icinga-protocol.md).
+- **Two ways, chosen per source.** Details and quirks of both are in [icinga-protocol.md](icinga-protocol.md).
+  - **Icinga Web** (`<url>/icingadb/...`, the default): the user's own login and Icinga Web's own restrictions, the
+    way Polly uses Nagios' CGIs. Its JSON follows the UI pages and is not a versioned API, so it can change with an
+    icingadb-web release; the mock and the protocol document record the format Polly expects.
+  - **The Icinga 2 REST API** (`<url>/v1/...`, port 5665 by default): documented and stable, but a separate API user
+    with fixed rights, a certificate from Icinga's own CA, and a port that is often not reachable from outside.
+- **Icinga Web: the list pages, not the detail pages.** `icingadb/hosts` and `icingadb/services` with exactly
+  `Accept: application/json` return every row as one JSON array; `icingadb/tactical` gives the counts. Only filters
+  go in the query (every unknown parameter is a filter), and a body that isn't a JSON array is an error, as Icinga
+  Web sends 200 before it reads the rows.
+
+The REST API:
+
 - **The same cheap shape as Nagios.** The connection test reads `status/IcingaApplication`; status reads the CIB
   counts plus only the hosts and services that are not OK, in parallel.
 - **Object queries are a POST with `X-HTTP-Method-Override: GET`**, so names go in `filter_vars` instead of being
