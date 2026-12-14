@@ -50,7 +50,7 @@ public enum ServerURLParser {
 
     /// What the URL field means for `kind`: the base URL of a monitoring system, the URL to check, or a feed.
     public static func parse(_ input: String, kind: BackendKind) -> ParsedServerURL? {
-        guard kind == .icinga else {
+        guard kind == .icingaAPI else {
             return parse(input, keepPath: !kind.urlIsMonitoringSystem, allowFile: kind == .feed)
         }
         // Icinga's API has a port of its own (5665): without one typed, that is meant, as Icinga Web on the usual port

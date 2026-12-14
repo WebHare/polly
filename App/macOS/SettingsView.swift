@@ -473,7 +473,7 @@ private struct ServerFormSheet: View {
                             Text("Polly reads ")
                                 + Text("cgi-bin/statusjson.cgi").font(.system(size: 12, design: .monospaced))
                                 + Text(" (Nagios 4.4 or newer).")
-                        case .icinga:
+                        case .icingaAPI:
                             Text("Polly reads the Icinga 2 REST API, usually on port 5665, as an API user that may query hosts, services and status.")
                         }
                     }

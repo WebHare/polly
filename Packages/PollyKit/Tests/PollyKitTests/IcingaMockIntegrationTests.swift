@@ -16,7 +16,7 @@ extension MockIntegrationTests {
         private let host = "web1.example.com"
 
         private func client(password: String = "nagios") -> IcingaClient {
-            let server = NagiosServer(name: "Mock", baseURL: base, username: "nagiosadmin", kind: .icinga)
+            let server = NagiosServer(name: "Mock", baseURL: base, username: "nagiosadmin", kind: .icingaAPI)
             return IcingaClient(server: server, password: password, session: URLSession(configuration: .ephemeral))
         }
 
@@ -103,7 +103,7 @@ extension MockIntegrationTests {
                 passwordStorage: file
                 sources:
                   - url: \(base)
-                    type: icinga
+                    type: icinga-api
                     username: nagiosadmin
                     password: nagios
                 """)

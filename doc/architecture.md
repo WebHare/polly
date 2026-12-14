@@ -120,7 +120,7 @@ doc/icinga-protocol.md      The parts of the Icinga 2 API that Polly uses, and t
   another system (Icinga, or a plain "is this URL up" check) is a new type plus a case in `BackendKind`.
 - **Each server has a `type` in `polly.yaml`** (`nagios`, also the default when the key is missing). An
   unknown type is an error rather than silently treated as Nagios.
-- **Four types: `nagios`, `icinga`, `url` and `feed`.** On iOS **Add** is a menu that picks the type; on macOS the
+- **Four types: `nagios`, `icinga-api` (Icinga 2 through its REST API), `url` and `feed`.** On iOS **Add** is a menu that picks the type; on macOS the
   Type control in the add-server card does. The form adapts its placeholder and explanation to it.
 - **Commands are prepared, then submitted.** `prepareCommand` only reads what the server needs (for
   Nagios: its form); nothing changes on the server until `submit`, and a submit is never retried.

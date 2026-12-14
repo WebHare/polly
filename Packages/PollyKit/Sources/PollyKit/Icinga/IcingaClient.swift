@@ -62,7 +62,7 @@ public struct IcingaClient: MonitorBackend {
         authHeader = server.authHeader
     }
 
-    public var capabilities: BackendCapabilities { BackendKind.icinga.capabilities }
+    public var capabilities: BackendCapabilities { BackendKind.icingaAPI.capabilities }
 
     enum ObjectType: String { case hosts, services }
 

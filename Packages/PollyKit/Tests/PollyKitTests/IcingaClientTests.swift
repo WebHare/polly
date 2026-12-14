@@ -158,7 +158,7 @@ struct IcingaClientTests {
     }
 
     @Test func icingaURLsAreCutBackToTheAPI() throws {
-        func parse(_ text: String) -> String? { ServerURLParser.parse(text, kind: .icinga)?.baseURL.absoluteString }
+        func parse(_ text: String) -> String? { ServerURLParser.parse(text, kind: .icingaAPI)?.baseURL.absoluteString }
         // Without a port the API's own port is meant: Icinga Web on 443 has no API.
         #expect(parse("icinga.example.com") == "https://icinga.example.com:5665")
         #expect(parse("https://polly:pw@icinga.example.com:5665/v1/objects/services?x=1") == "https://icinga.example.com:5665")
@@ -166,7 +166,7 @@ struct IcingaClientTests {
         // A port that was typed stays, as does a path before /v1 (the API behind a reverse proxy).
         #expect(parse("https://proxy.example.com:443/icinga-api/v1/status") == "https://proxy.example.com:443/icinga-api")
         #expect(parse("http://localhost:8089") == "http://localhost:8089")
-        #expect(ServerURLParser.parse("https://polly:pw@icinga.example.com", kind: .icinga)?.username == "polly")
+        #expect(ServerURLParser.parse("https://polly:pw@icinga.example.com", kind: .icingaAPI)?.username == "polly")
         // The other kinds parse as before.
         #expect(ServerURLParser.parse("https://mon.example.com/nagios/cgi-bin/status.cgi", kind: .nagios)?.baseURL.absoluteString
                 == "https://mon.example.com")
@@ -174,9 +174,9 @@ struct IcingaClientTests {
     }
 
     @Test func icingaSourcesAreStoredWithTheirType() throws {
-        let parsed = try SettingsFile.parse("sources:\n  - url: https://icinga.example.com:5665\n    type: icinga\n    username: polly\n")
-        #expect(parsed.servers[0].server.kind == .icinga)
+        let parsed = try SettingsFile.parse("sources:\n  - url: https://icinga.example.com:5665\n    type: icinga-api\n    username: polly\n")
+        #expect(parsed.servers[0].server.kind == .icingaAPI)
         #expect(try parsed.servers[0].server.makeBackend(password: "x") is IcingaClient)
-        #expect(SettingsFile.render(parsed).contains("    type: icinga\n"))
+        #expect(SettingsFile.render(parsed).contains("    type: icinga-api\n"))
     }
 }

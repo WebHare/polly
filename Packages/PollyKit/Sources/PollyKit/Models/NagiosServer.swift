@@ -115,7 +115,7 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
             client.wireLog = wireLog
             client.verifyTLS = verifyTLS
             return client
-        case .icinga:
+        case .icingaAPI:
             var client = IcingaClient(server: self, password: password, session: session)
             client.wireLog = wireLog
             client.verifyTLS = verifyTLS

@@ -7,8 +7,8 @@ import Foundation
 public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     /// A Nagios server, read through statusjson.cgi.
     case nagios
-    /// An Icinga 2 server, read through its REST API (`IcingaClient`).
-    case icinga
+    /// An Icinga 2 server, read through its REST API (`IcingaClient`) as an API user.
+    case icingaAPI = "icinga-api"
     /// A website checked by Polly itself: DNS, HTTP and certificate (`URLMonitor`).
     case url
     /// A JSON document listing what needs attention, in Polly's own format (`FeedClient`, doc/feed-format.md).
@@ -20,7 +20,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var displayName: String {
         switch self {
         case .nagios: "Nagios"
-        case .icinga: "Icinga"
+        case .icingaAPI: "Icinga"
         case .url: "URL"
         case .feed: "Feed"
         }
@@ -30,7 +30,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var urlPlaceholder: String {
         switch self {
         case .nagios: "https://nagios.example.com"
-        case .icinga: "https://icinga.example.com:5665"
+        case .icingaAPI: "https://icinga.example.com:5665"
         case .url: "https://www.example.com/"
         case .feed: "https://portal.example.com/polly/feed.json"
         }
@@ -40,20 +40,20 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var openLabel: String {
         switch self {
         case .nagios: "Open in Nagios"
-        case .icinga: "Open in Icinga"
+        case .icingaAPI: "Open in Icinga"
         case .url, .feed: "Open in browser"
         }
     }
 
     /// Whether the URL entered for this kind points at a monitoring system (and is cut back to its base
     /// URL) rather than being the address to check.
-    public var urlIsMonitoringSystem: Bool { self == .nagios || self == .icinga }
+    public var urlIsMonitoringSystem: Bool { self == .nagios || self == .icingaAPI }
 
     /// What a backend of this kind supports, known without creating it (which reads the password).
     public var capabilities: BackendCapabilities {
         switch self {
         case .nagios: [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails, .recheck, .allChecks]
-        case .icinga: [.hostDetails, .allChecks]
+        case .icingaAPI: [.hostDetails, .allChecks]
         case .url: []
         case .feed: [.links, .allChecks]
         }
