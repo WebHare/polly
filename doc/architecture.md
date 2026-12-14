@@ -202,7 +202,8 @@ The REST API:
   problem.
 - **Read-only for now.** No links (Icinga Web's address isn't the API's, and its URLs differ per module) and no
   commands; `BackendKind.icinga.capabilities` only offers host details and the All list.
-- **Verified against the source and the mock only**, not yet against a real Icinga 2.
+- **Icinga Web reads verified against icinga.webhare.net** (problems and counts with a real login); the REST API
+  only against the Icinga 2 source and the mock, as its port isn't reachable from outside there.
 
 ### Checking URLs
 
