@@ -21,8 +21,9 @@ Sources:
 3. **The mock server**, [mock/nagios-mock.mjs](../mock/nagios-mock.mjs), under `/icingaweb2`.
 
 > **Reading verified against icinga.webhare.net** on 14 December 2026: the connection test, the problems and the counts
-> (150 hosts, 573 services) of a real login. The All list, host details, errors and the edge cases (pending,
-> unreachable, a broken body) come from the icingadb-web source and the mock only.
+> (150 hosts, 573 services) of a real login, and the details of one host with all its services (MCP `get_host`).
+> The All list, errors and the edge cases (pending, unreachable, a broken body) come from the icingadb-web source and
+> the mock only.
 
 ## Address and login (Icinga Web)
 
