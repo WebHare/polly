@@ -16,13 +16,15 @@ Packages/PollyKit/          Platform-independent logic + unit tests
   Models/                   NagiosServer, ServerURLParser (splits user:pass@ out of pasted URLs), DidYouKnow (tips, rotation)
   Storage/                  polly.yaml reader/writer (Yams), ServerStore, keychain CredentialStore, iCloud SourceSync, WireLog
   Nagios/                   NagiosClient: statusjson.cgi (status), extinfo.cgi (links), cmd.cgi (commands)
+  Icinga/                   IcingaClient: the Icinga 2 REST API (status, host details, all checks)
   URLCheck/                 URLMonitor: checks a URL's DNS, HTTP answer and certificate from the device
   Feed/                     FeedClient + FeedDocument: reads a Polly feed (doc/feed-format.md)
   Monitoring/               MonitorBackend (what a monitoring system has to offer), MonitorModel (polling),
                             NotificationPolicy, ServerFormModel (add/edit-server form logic)
 .mcp.json                   Enables XcodeBuildMCP for Claude Code in this project
-mock/nagios-mock.mjs        Mock Nagios server for testing, which also serves a Polly feed (see DEVELOPERS.md)
+mock/nagios-mock.mjs        Mock Nagios server for testing, which also serves a Polly feed and the Icinga 2 API (see DEVELOPERS.md)
 doc/feed-format.md          The JSON format of a Polly feed, for whoever builds one
+doc/icinga-protocol.md      The parts of the Icinga 2 API that Polly uses, and their quirks
 ```
 
 ## Design decisions
@@ -118,8 +120,8 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
   another system (Icinga, or a plain "is this URL up" check) is a new type plus a case in `BackendKind`.
 - **Each server has a `type` in `polly.yaml`** (`nagios`, also the default when the key is missing). An
   unknown type is an error rather than silently treated as Nagios.
-- **Two types: `nagios` and `url`.** On iOS **Add** is a menu that picks the type; on macOS the Type control
-  in the add-server card does. The form adapts its placeholder and explanation to it.
+- **Four types: `nagios`, `icinga-api` (Icinga 2 through its REST API), `url` and `feed`.** On iOS **Add** is a menu that picks the type; on macOS the
+  Type control in the add-server card does. The form adapts its placeholder and explanation to it.
 - **Commands are prepared, then submitted.** `prepareCommand` only reads what the server needs (for
   Nagios: its form); nothing changes on the server until `submit`, and a submit is never retried.
   `recheck` has nothing for the user to fill in, so it fetches the form and posts it once in one call, like
@@ -169,6 +171,24 @@ doc/feed-format.md          The JSON format of a Polly feed, for whoever builds 
   command forms were read from a real server. That server sends no CSRF token, uses ISO dates and locks the
   author name, and the mock was changed to offer those variants. Actually submitting an acknowledgement or
   a downtime has only been done against the mock so far.
+
+### Talking to Icinga
+
+- **Only the Icinga 2 REST API** (`<url>/v1/...`, port 5665 by default), not Icinga Web 2 or Icinga DB Web: the
+  API is documented and stable, and needs nothing installed. The cost is a separate login (an `ApiUser`) and a
+  certificate from Icinga's own CA. Details and quirks are in [icinga-protocol.md](icinga-protocol.md).
+- **The same cheap shape as Nagios.** The connection test reads `status/IcingaApplication`; status reads the CIB
+  counts plus only the hosts and services that are not OK, in parallel.
+- **Object queries are a POST with `X-HTTP-Method-Override: GET`**, so names go in `filter_vars` instead of being
+  pasted into the filter text.
+- **Counts are corrected, not taken as they are.** The CIB counts some objects twice (see icinga-protocol.md), so
+  down and unreachable hosts come from the hosts fetched, and pending services are subtracted from unknown.
+- **A check that never ran is pending**, whatever its state says, as Icinga gives it UNKNOWN or DOWN.
+- **An object that comes back with an error fails the answer**, rather than being left out, which could hide a
+  problem.
+- **Read-only for now.** No links (Icinga Web's address isn't the API's, and its URLs differ per module) and no
+  commands; `BackendKind.icinga.capabilities` only offers host details and the All list.
+- **Verified against the source and the mock only**, not yet against a real Icinga 2.
 
 ### Checking URLs
 

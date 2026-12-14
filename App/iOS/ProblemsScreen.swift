@@ -203,6 +203,7 @@ struct ProblemsScreen: View {
                     .font(.system(size: 14)).foregroundStyle(theme.faint).lineSpacing(6).padding(.top, 8)
                 Menu("Add source…") {
                     Button("Nagios Server…", systemImage: "server.rack") { adding = .nagios }
+                    Button("Icinga Server…", systemImage: "server.rack") { adding = .icingaAPI }
                     Button("URL…", systemImage: "globe") { adding = .url }
                 }
                 .menuStyle(.button)

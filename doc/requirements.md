@@ -4,15 +4,18 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
 
 ## General
 
-- Polly monitors Nagios servers, websites and feeds from macOS (menu bar), iPhone and iPad.
+- Polly monitors Nagios and Icinga servers, websites and feeds from macOS (menu bar), iPhone and iPad.
   - Requires macOS 14 / iOS 17 or later.
   - Polly polls straight from the device; nothing goes through a Polly server.
-- A user can monitor three types of source:
+- A user can monitor four types of source:
   - Why "source" and not "server": the hosts Polly reports on are servers too, so "server" was ambiguous.
   - **Nagios server**: status is read from the server's Nagios installation (Nagios 4.4 or newer).
+  - **Icinga server**: status is read from the Icinga 2 REST API.
+    - Read-only for now: no links to Icinga Web, no acknowledgements, downtime, recheck or program-wide
+      notifications. Those are offered for an Icinga source only once they work.
   - **URL**: Polly checks a website itself, with no monitoring system behind it.
   - **Feed**: a server lists what needs attention (such as SLA tickets) in Polly's JSON feed format.
-  - Everywhere a source is shown, its type ("Nagios", "URL" or "Feed") is shown next to its name.
+  - Everywhere a source is shown, its type ("Nagios", "Icinga", "URL" or "Feed") is shown next to its name.
 - Polly never changes anything on a monitored server, except when the user explicitly confirms an
   acknowledgement or downtime.
 - The screens follow the Polly design, in light and dark.
@@ -26,10 +29,13 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - macOS: **Add** above the source list opens the "Add a source" modal, with a Type control.
     - Cancel closes the modal without saving; adding successfully closes it and updates the list.
     - The form cannot be edited or dismissed while the connection test is running.
-  - iOS: **Add** (a menu: Nagios Server… / URL… / Feed…) on the Sources tab, or **Add source…** in the empty
-    states; the form opens as a sheet titled "Add Nagios Server", "Add URL" or "Add Feed".
+  - iOS: **Add** (a menu: Nagios Server… / Icinga Server… / URL… / Feed…) on the Sources tab, or **Add source…** in
+    the empty states; the form opens as a sheet titled "Add Nagios Server", "Add Icinga Server", "Add URL" or
+    "Add Feed".
   - The URL placeholder and the explanation adapt to the type:
     - Nagios: the `statusjson.cgi` URL that will be read.
+    - Icinga: that the Icinga 2 API is read, usually on port 5665, with an API user that may query hosts,
+      services and status.
     - URL: that the host resolves, that the URL answers and (https only) that the certificate is valid for at
       least two more weeks.
     - Feed: that it is a JSON feed in Polly's format, read from the URL as entered.
@@ -75,6 +81,9 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
   - The fragment is always removed.
   - Nagios: query and anything from `/nagios` onwards are removed, so a pasted link to the Nagios web UI just
     works. The user enters the base URL; Polly appends `/nagios/cgi-bin/statusjson.cgi`.
+  - Icinga: query and anything from `/v1` or `/icingaweb2` onwards are removed. Without a port Polly uses 5665.
+    - Why: the API has a port of its own; Icinga Web on the usual port has no API. A typed port is kept, for an
+      API behind a reverse proxy.
   - URL and feed: the path and query are kept as entered.
 - Adding a source tests the connection first.
   - **Test connection** can also be run on its own before adding; changing the URL or type resets the result.
@@ -865,7 +874,7 @@ Nothing in the apps is tagged PLACEHOLDER or PROTOTYPE at the moment.
 Dropped from the design rather than built, so nothing drawn suggests a feature that doesn't exist:
 
 - **Notified** in the problem detail: Polly keeps no record of what it notified about.
-- Other monitoring systems (Icinga 2, Checkmk, Zabbix) in the Type control.
+- Other monitoring systems (Checkmk, Zabbix) in the Type control.
 - Notification rules and quiet hours in the Alerts pane.
 - The Team and Account panes.
 

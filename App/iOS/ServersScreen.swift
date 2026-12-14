@@ -19,6 +19,7 @@ struct ServersScreen: View {
                         .font(.system(size: 14)).foregroundStyle(theme.muted)
                     Menu("Add source…") {
                         Button("Nagios Server…", systemImage: "server.rack") { form = ServerFormModel(kind: .nagios) }
+                        Button("Icinga Server…", systemImage: "server.rack") { form = ServerFormModel(kind: .icingaAPI) }
                         Button("URL…", systemImage: "globe") { form = ServerFormModel(kind: .url) }
                     Button("Feed…", systemImage: "list.bullet.rectangle") { form = ServerFormModel(kind: .feed) }
                         Button("Feed…", systemImage: "list.bullet.rectangle") { form = ServerFormModel(kind: .feed) }
@@ -66,6 +67,7 @@ struct ServersScreen: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu("Add", systemImage: "plus") {
                     Button("Nagios Server…", systemImage: "server.rack") { form = ServerFormModel(kind: .nagios) }
+                    Button("Icinga Server…", systemImage: "server.rack") { form = ServerFormModel(kind: .icingaAPI) }
                     Button("URL…", systemImage: "globe") { form = ServerFormModel(kind: .url) }
                     Button("Feed…", systemImage: "list.bullet.rectangle") { form = ServerFormModel(kind: .feed) }
                 }

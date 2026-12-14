@@ -150,7 +150,7 @@ public final class MonitorModel {
     public func open(_ url: URL) {
         do {
             let link = try AddSourceLink.parse(url)
-            let address = ServerURLParser.parse(link.url, keepPath: !link.kind.urlIsMonitoringSystem)?.baseURL
+            let address = ServerURLParser.parse(link.url, kind: link.kind)?.baseURL
             let username = link.headerName == nil ? (link.username ?? "") : ""
             if let existing = servers.first(where: {
                 $0.kind == link.kind && $0.baseURL == address && $0.username == username

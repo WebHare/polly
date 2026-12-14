@@ -1,7 +1,7 @@
 # Polly
 
 Polly keeps an eye on your monitoring from the macOS menu bar, your iPhone and your iPad. It reads the status of
-your Nagios servers, can check websites itself, and shows any list of things that need attention (tickets, merge
+your Nagios and Icinga servers, can check websites itself, and shows any list of things that need attention (tickets, merge
 requests) that a server publishes as a [Polly feed](doc/feed-format.md). Problems of all
 sources are listed together, worst first, and Polly's mood in the menu bar tells you at a glance whether
 something needs attention.
@@ -68,6 +68,20 @@ Polly reads the status from Nagios Core's JSON interface, so nothing needs to be
   - Redirects are not followed, because the password would go along. Enter the address the server redirects
     to instead.
   - An account that may not see any host or service gets an error rather than "all is well".
+
+### Icinga server
+
+Polly reads the status from the Icinga 2 REST API, so nothing needs to be installed on the server.
+
+- **Needs:** Icinga 2 with its API enabled, and an API user (`ApiUser` in `api-users.conf`) with the permissions
+  `objects/query/Host`, `objects/query/Service` and `status/query`. Your Icinga Web login doesn't work here.
+- **URL:** the address of the API, such as `https://icinga.example.com:5665`. Without a port Polly uses 5665;
+  a pasted API or Icinga Web link is cut back to its address.
+- **What you see:** the same as for Nagios: hosts that are down or unreachable, services in warning, critical or
+  unknown state, with acknowledgements and downtime, and every check of a host under **All**.
+- **Not yet:** opening a check in Icinga Web, acknowledging, scheduling downtime and rechecking.
+- **Good to know:** the API uses a certificate from Icinga's own CA, so you will usually have to turn off
+  **Verify TLS certificate** for the source.
 
 ### URL
 

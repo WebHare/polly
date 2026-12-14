@@ -110,7 +110,7 @@ public struct MCPTools: MCPToolProvider {
             var entry: [String: JSONValue] = [
                 "id": .string(server.id.uuidString), "name": .string(server.name), "type": .string(server.kind.rawValue),
                 "lastAttempt": JSONValue(source.lastAttempts[server.id]),
-                "supportsGetHost": JSONValue(server.kind == .nagios),
+                "supportsGetHost": JSONValue(server.kind.capabilities.contains(.hostDetails)),
             ]
             var success = source.lastSuccesses[server.id]
             if server.isPaused {

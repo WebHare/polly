@@ -24,6 +24,9 @@
 // is not OK and per host that is down, and one OK item (okItems) per service that is OK. It accepts the Basic login, or --token as "Authorization: Bearer <token>"
 // or "X-API-Key: <token>".
 //
+// Also serves the Icinga 2 REST API under /v1 with the same checks (status/IcingaApplication, status/CIB, objects/hosts,
+// objects/services; GET, or POST with X-HTTP-Method-Override: GET), behind the same Basic login. See doc/icinga-protocol.md.
+//
 // Mock-only, without auth:
 //   GET /mock/reset                                       all hosts up, all services OK, no acks or downtimes
 //   GET /mock/set?host=H&service=S&status=ok|warning|critical|unknown
@@ -410,6 +413,159 @@ function feed(req) {
     items.push({ ...item(s), ...(s.status === SERVICE.critical ? { due: iso(s.lastChange + 4 * 3600_000) } : {}) });
   }
   return { polly: 1, url: `${origin}/nagios/`, okCount: okItems.length, noun: { one: "check", other: "checks" }, items, okItems };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Icinga 2 REST API (/v1), with the same hosts and services. Follows Icinga 2.14 (lib/remote/objectqueryhandler.cpp,
+// lib/remote/filterutility.cpp, lib/icinga/cib.cpp); see doc/icinga-protocol.md.
+// - states are numbers: host 0 UP / 1 DOWN, service 0 OK / 1 WARNING / 2 CRITICAL / 3 UNKNOWN. There is no
+//   UNREACHABLE state: an unreachable host is DOWN with last_reachable false (its parent is down)
+// - numbers come as JSON doubles (2.0), times as seconds since the epoch, 0 or -1 for "never"
+// - the output is one string in last_check_result.output, its first line being the short output
+// - /v1/status/CIB (cib.cpp): num_hosts_up/down only count reachable hosts, an unreachable one only counts in
+//   num_hosts_unreachable; num_hosts_pending overlaps (a host that never ran counts as down too). A service that never
+//   ran has state 3, so num_services_unknown includes num_services_pending
+// - a filter Icinga can't evaluate answers 404 "No objects found." (objectqueryhandler.cpp); an empty match is 200
+// - an attribute the type doesn't have (host_name of a host) replaces that object's attrs with code 400 and a status
+
+const ICINGA_SERVICE_STATE = { [SERVICE.ok]: 0, [SERVICE.warning]: 1, [SERVICE.critical]: 2, [SERVICE.unknown]: 3, [SERVICE.pending]: 3 };
+const seconds = (ms) => ms / 1000;
+
+function icingaCheckResult(output, state, checkedAt) {
+  return {
+    type: "CheckResult", output, state, exit_status: state, active: true, check_source: "icinga-mock",
+    command: ["/usr/lib/nagios/plugins/check_mock"], execution_start: seconds(checkedAt), execution_end: seconds(checkedAt) + 0.042,
+    schedule_start: seconds(checkedAt), schedule_end: seconds(checkedAt) + 0.042, performance_data: [], vars_before: null, vars_after: null,
+  };
+}
+
+function icingaHost(name, h) {
+  const checkedAt = h.checkedAt ?? Date.now() - Math.floor(Math.random() * 60_000);
+  const state = h.status === HOST.up ? 0 : 1;
+  return {
+    __name: name, name, display_name: name, type: "Host",
+    state, last_hard_state: state, state_type: 1, last_reachable: h.status !== HOST.unreachable,
+    last_state_change: seconds(h.lastChange), last_check: seconds(checkedAt), next_check: seconds(Date.now() + 45_000),
+    check_attempt: 1, max_check_attempts: 10,
+    acknowledgement: h.ack?.type ?? ACK.none, downtime_depth: downtimeDepth(name),
+    enable_notifications: true, action_url: "", notes_url: "",
+    last_check_result: h.status === HOST.pending ? null
+      : icingaCheckResult(h.status === HOST.up ? "PING OK - Packet loss = 0%, RTA = 0.42 ms" : "PING CRITICAL - Packet loss = 100%", state, checkedAt),
+  };
+}
+
+function icingaService(s) {
+  const checkedAt = s.checkedAt ?? Date.now() - Math.floor(Math.random() * 60_000);
+  const state = ICINGA_SERVICE_STATE[s.status];
+  return {
+    __name: `${s.host}!${s.name}`, name: s.name, display_name: s.name, host_name: s.host, type: "Service",
+    state, last_hard_state: state, state_type: 1, last_reachable: hosts.get(s.host).status === HOST.up,
+    last_state_change: seconds(s.lastChange), last_check: seconds(checkedAt), next_check: seconds(Date.now() + 45_000),
+    check_attempt: 1, max_check_attempts: 3,
+    acknowledgement: s.ack?.type ?? ACK.none, downtime_depth: downtimeDepth(s.host, s.name),
+    enable_notifications: true, action_url: "", notes_url: "",
+    // Icinga keeps the plugin's output as it was printed: real newlines between the lines.
+    last_check_result: s.status === SERVICE.pending ? null
+      : icingaCheckResult(`${OUTPUT[s.status]}\nChecked ${s.name} on ${s.host}\nResponse time 0.042s`, state, checkedAt),
+  };
+}
+
+const icingaError = (code, status) => [code, { error: code, status }];
+
+/// The filters Polly sends, in Icinga's DSL: clauses joined with &&, each `type.attr == value` or `!=`, where the value
+/// is a number, a "string" or a variable from filter_vars. Anything else is refused as Icinga refuses a bad filter:
+/// with 404 "No objects found." (the message is only for the mock's log).
+function icingaFilter(type, filter, vars = {}) {
+  if (!filter) return () => true;
+  const clauses = filter.split("&&").map((clause) => {
+    const m = clause.trim().match(/^(host|service)\.(\w+)\s*(==|!=)\s*(.+)$/);
+    if (!m) throw new Error(`Invalid filter: ${clause.trim()}`);
+    const [, prefix, attr, op, raw] = m;
+    if (prefix !== type && !(type === "service" && prefix === "host")) throw new Error(`Invalid filter: ${clause.trim()}`);
+    let value;
+    if (/^-?\d+(\.\d+)?$/.test(raw)) value = Number(raw);
+    else if (/^".*"$/.test(raw)) value = raw.slice(1, -1);
+    else if (raw in vars) value = vars[raw];
+    else throw new Error(`Error: Tried to access undefined script variable '${raw}'`);
+    // host.<attr> on a service filter reads the service's host (joined by Icinga itself).
+    const read = (o) => (type === "service" && prefix === "host" ? icingaHost(o.host_name, hosts.get(o.host_name)) : o)[attr];
+    return (o) => (op === "==" ? read(o) === value : read(o) !== value);
+  });
+  return (o) => clauses.every((test) => test(o));
+}
+
+/// GET /v1/objects/hosts|services[/<name>] with attrs and filter in the query, or POST with
+/// X-HTTP-Method-Override: GET and them in a JSON body (filter_vars only works there).
+function icingaObjects(type, name, query) {
+  const all = type === "host" ? [...hosts].map(([n, h]) => icingaHost(n, h)) : services.map(icingaService);
+  let match;
+  try {
+    match = icingaFilter(type, query.filter, query.filter_vars ?? {});
+  } catch (e) {
+    log(`\x1b[33micinga filter refused: ${e.message}\x1b[0m`);
+    return icingaError(404, "No objects found.");
+  }
+  let objects = all.filter(match);
+  if (name != null) {
+    objects = objects.filter((o) => o.__name === name);
+    if (objects.length === 0) return icingaError(404, "No objects found.");
+  }
+  const attrs = query.attrs?.length ? query.attrs : null;
+  const results = objects.map((o) => {
+    const missing = attrs?.find((a) => !(a in o));
+    if (missing) return { type: o.type, name: o.__name, code: 400, status: `Invalid field specified: ${missing}` };
+    const { __name, type: _, ...all } = o;
+    return { attrs: attrs ? Object.fromEntries(attrs.map((a) => [a, o[a]])) : all, joins: {}, meta: {}, name: o.__name, type: o.type };
+  });
+  return [200, { results }];
+}
+
+function icingaStatus(component) {
+  if (component === "IcingaApplication") {
+    return [200, { results: [{ name: "IcingaApplication", perfdata: [], status: { icingaapplication: { app: {
+      enable_notifications: state.notifications, enable_event_handlers: true, enable_flapping: true, enable_host_checks: true,
+      enable_service_checks: true, enable_perfdata: true, node_name: "icinga-mock", pid: process.pid,
+      program_start: seconds(startedAt), version: "r2.14.2-1",
+    } } } }] }];
+  }
+  if (component === "CIB") {
+    const s = { num_hosts_up: 0, num_hosts_down: 0, num_hosts_pending: 0, num_hosts_unreachable: 0,
+                num_services_ok: 0, num_services_warning: 0, num_services_critical: 0, num_services_unknown: 0,
+                num_services_pending: 0, num_services_unreachable: 0 };
+    for (const h of hosts.values()) {
+      if (h.status === HOST.unreachable) s.num_hosts_unreachable++;
+      else if (h.status === HOST.up) s.num_hosts_up++;
+      else s.num_hosts_down++; // down, or pending: a host that never ran is DOWN
+      if (h.status === HOST.pending) s.num_hosts_pending++;
+    }
+    const byState = ["ok", "warning", "critical", "unknown"];
+    for (const svc of services) {
+      s[`num_services_${byState[ICINGA_SERVICE_STATE[svc.status]]}`]++;
+      if (svc.status === SERVICE.pending) s.num_services_pending++;
+      if (hosts.get(svc.host).status !== HOST.up) s.num_services_unreachable++;
+    }
+    return [200, { results: [{ name: "CIB", perfdata: [], status: s }] }];
+  }
+  return icingaError(404, "No objects found.");
+}
+
+async function handleIcinga(req, url) {
+  const path = url.pathname.replace(/\/+$/, "").split("/").slice(2).map(decodeURIComponent);
+  const method = req.method === "POST" && req.headers["x-http-method-override"] ? req.headers["x-http-method-override"].toUpperCase() : req.method;
+  if (path[0] === "status" && path.length === 2 && method === "GET") return icingaStatus(path[1]);
+  if (path[0] === "objects" && ["hosts", "services"].includes(path[1]) && path.length <= 3 && method === "GET") {
+    let query = { attrs: url.searchParams.getAll("attrs"), filter: url.searchParams.get("filter") };
+    if (req.method === "POST") {
+      try {
+        const body = await readBody(req);
+        query = { ...query, ...(body ? JSON.parse(body) : {}) };
+      } catch {
+        return icingaError(400, "Invalid request body: Error: lexical error: invalid char in json text.");
+      }
+    }
+    return icingaObjects(path[1].slice(0, -1), path[2] ?? null, query);
+  }
+  return icingaError(404, `The requested path '${url.pathname}' could not be found or the request method is not valid for this path.`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -831,7 +987,7 @@ function handleControl(url) {
   }
   if (url.pathname === "/mock/config") {
     const fault = url.searchParams.get("fault");
-    if (fault && !["none", "auth", "503", "redirect", "invalid-json", "slow", "hang"].includes(fault)) return [400, { error: "Unknown fault" }];
+    if (fault && !["none", "auth", "forbidden", "503", "redirect", "invalid-json", "slow", "hang"].includes(fault)) return [400, { error: "Unknown fault" }];
     if (fault) state.fault = fault;
     const csrf = url.searchParams.get("csrf");
     const dateFormat = url.searchParams.get("dateFormat");
@@ -888,6 +1044,17 @@ const handler = async (req, res) => {
   if (url.pathname === "/polly/feed.json") {
     if (!checkFeedAuth(req)) return send(401, '{"error":"unauthorized"}');
     return send(200, feed(req));
+  }
+
+  if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
+    if (!checkAuth(req)) return send(401, { error: 401, status: "Unauthorized. Please check your user credentials." }, { "WWW-Authenticate": 'Basic realm="Icinga 2"' });
+    if (state.fault === "auth") return send(401, { error: 401, status: "Unauthorized. Please check your user credentials." });
+    if (state.fault === "forbidden") return send(403, { error: 403, status: "No permission to access this resource." });
+    if (state.fault === "503") return send(503, '{"error":"unavailable"}');
+    if (state.fault === "redirect") return send(302, '{"redirect":true}', { Location: "/redirect-target" });
+    if (state.fault === "invalid-json") return send(200, "{broken");
+    if (state.fault === "hang") return;
+    return send(...(await handleIcinga(req, url)));
   }
 
   const cgi = url.pathname.startsWith("/nagios/cgi-bin/") ? url.pathname.slice("/nagios/cgi-bin/".length) : null;

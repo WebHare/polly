@@ -34,12 +34,13 @@ public enum PollInterval: Int, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// A server to monitor: a Nagios server, a URL that Polly checks itself or a Polly feed (see `kind`). The password is not part of this record; `ServerStore` keeps it
+/// A server to monitor: a Nagios or Icinga server, a URL that Polly checks itself or a Polly feed (see `kind`). The password is not part of this record; `ServerStore` keeps it
 /// in the keychain or the settings file depending on its `passwordStorage` setting.
 public struct NagiosServer: Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     /// Nagios: base URL of the server, without credentials and without the `/nagios/...` path.
+    /// Icinga: the address of its REST API (usually port 5665), without credentials and without `/v1/...`.
     /// URL monitor: the URL to check, without credentials.
     /// Feed: the feed's URL, with its path and query.
     public var baseURL: URL
@@ -111,6 +112,11 @@ public struct NagiosServer: Identifiable, Hashable, Sendable {
         switch kind {
         case .nagios:
             var client = NagiosClient(server: self, password: password, session: session)
+            client.wireLog = wireLog
+            client.verifyTLS = verifyTLS
+            return client
+        case .icingaAPI:
+            var client = IcingaClient(server: self, password: password, session: session)
             client.wireLog = wireLog
             client.verifyTLS = verifyTLS
             return client
