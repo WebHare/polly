@@ -7,6 +7,8 @@ import Foundation
 public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     /// A Nagios server, read through statusjson.cgi.
     case nagios
+    /// An Icinga 2 server, read through Icinga Web 2 (its icingadb module, `IcingaWebClient`) with the user's own login.
+    case icinga
     /// An Icinga 2 server, read through its REST API (`IcingaClient`) as an API user.
     case icingaAPI = "icinga-api"
     /// A website checked by Polly itself: DNS, HTTP and certificate (`URLMonitor`).
@@ -20,7 +22,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var displayName: String {
         switch self {
         case .nagios: "Nagios"
-        case .icingaAPI: "Icinga"
+        case .icinga, .icingaAPI: "Icinga"
         case .url: "URL"
         case .feed: "Feed"
         }
@@ -30,6 +32,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var urlPlaceholder: String {
         switch self {
         case .nagios: "https://nagios.example.com"
+        case .icinga: "https://icinga.example.com/icingaweb2"
         case .icingaAPI: "https://icinga.example.com:5665"
         case .url: "https://www.example.com/"
         case .feed: "https://portal.example.com/polly/feed.json"
@@ -40,19 +43,38 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var openLabel: String {
         switch self {
         case .nagios: "Open in Nagios"
-        case .icingaAPI: "Open in Icinga"
+        case .icinga, .icingaAPI: "Open in Icinga"
         case .url, .feed: "Open in browser"
         }
     }
 
     /// Whether the URL entered for this kind points at a monitoring system (and is cut back to its base
     /// URL) rather than being the address to check.
-    public var urlIsMonitoringSystem: Bool { self == .nagios || self == .icingaAPI }
+    public var urlIsMonitoringSystem: Bool { [.nagios, .icinga, .icingaAPI].contains(self) }
+
+    /// The types the Type control offers. Both ways to reach Icinga are one entry there (see `connectionChoices`).
+    public static let typeChoices: [BackendKind] = [.nagios, .icinga, .url, .feed]
+
+    /// The entry of `typeChoices` this kind is shown as.
+    public var typeChoice: BackendKind { self == .icingaAPI ? .icinga : self }
+
+    /// The ways to connect to this kind's monitoring system, when it has more than one; the first is the default.
+    public var connectionChoices: [BackendKind] { typeChoice == .icinga ? [.icinga, .icingaAPI] : [] }
+
+    /// How this kind connects, for the choice between `connectionChoices`.
+    public var connectionLabel: String {
+        switch self {
+        case .icinga: "Icinga Web login"
+        case .icingaAPI: "REST API user"
+        default: displayName
+        }
+    }
 
     /// What a backend of this kind supports, known without creating it (which reads the password).
     public var capabilities: BackendCapabilities {
         switch self {
         case .nagios: [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails, .recheck, .allChecks]
+        case .icinga: [.links, .commands, .hostDetails, .recheck, .allChecks]
         case .icingaAPI: [.hostDetails, .allChecks]
         case .url: []
         case .feed: [.links, .allChecks]
@@ -117,6 +139,8 @@ public struct CommandOptions: OptionSet, Sendable {
     public static let hostScope = CommandOptions(rawValue: 1 << 0)
     /// A downtime can acknowledge the problem as well (`CommandInput.alsoAcknowledge`).
     public static let alsoAcknowledge = CommandOptions(rawValue: 1 << 1)
+    /// The server records the login as the author, so there is no author to fill in.
+    public static let authorIsLogin = CommandOptions(rawValue: 1 << 2)
 }
 
 /// What the user fills in for a command. `start`, `end`, `scope` and `alsoAcknowledge` are only used for a downtime.

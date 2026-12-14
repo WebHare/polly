@@ -445,7 +445,13 @@ private struct ServerFormSheet: View {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                 GridRow {
                     label("Type")
-                    TypePicker(selection: $model.kind)
+                    TypePicker(selection: $model.typeChoice, choices: BackendKind.typeChoices, title: \.displayName)
+                }
+                if !model.kind.connectionChoices.isEmpty {
+                    GridRow {
+                        label("Connect as")
+                        TypePicker(selection: $model.kind, choices: model.kind.connectionChoices, title: \.connectionLabel)
+                    }
                 }
                 GridRow {
                     label("URL")
@@ -473,6 +479,8 @@ private struct ServerFormSheet: View {
                             Text("Polly reads ")
                                 + Text("cgi-bin/statusjson.cgi").font(.system(size: 12, design: .monospaced))
                                 + Text(" (Nagios 4.4 or newer).")
+                        case .icinga:
+                            Text("Polly reads Icinga Web with your own login, so it shows what Icinga Web shows you.")
                         case .icingaAPI:
                             Text("Polly reads the Icinga 2 REST API, usually on port 5665, as an API user that may query hosts, services and status.")
                         }
@@ -676,16 +684,18 @@ private struct ServerFormSheet: View {
 }
 
 
-/// The type segmented control: Nagios, URL or Feed.
+/// A segmented control of kinds: the type (Nagios, Icinga, URL or Feed), or how to connect to Icinga.
 private struct TypePicker: View {
     @Binding var selection: BackendKind
+    let choices: [BackendKind]
+    let title: KeyPath<BackendKind, String>
     @Environment(\.pollyTheme) private var theme
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(BackendKind.allCases) { kind in
+            ForEach(choices) { kind in
                 Button { selection = kind } label: {
-                    Text(kind.displayName)
+                    Text(kind[keyPath: title])
                         .fontWeight(kind == selection ? .semibold : .regular)
                         .padding(.vertical, 3)
                         .padding(.horizontal, 14)
@@ -698,7 +708,7 @@ private struct TypePicker: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Type: \(kind.displayName)")
+                .accessibilityLabel(kind[keyPath: title])
                 .accessibilityAddTraits(kind == selection ? .isSelected : [])
             }
         }

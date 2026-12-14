@@ -6,8 +6,9 @@ Changes in Polly, newest first. Add user-facing changes under `[Unreleased]`; mo
 
 ### Added
 
-- **Icinga servers** as a new type of source, read through the Icinga 2 REST API: problems, counts, host details
-  and the All list. Acknowledging, downtime, rechecking and links to Icinga Web are not there yet.
+- **Icinga servers** as a new type of source: problems, counts, host details and the All list. Connect with your
+  own Icinga Web login (Icinga Web 2 with Icinga DB) or as an API user of the Icinga 2 REST API. Acknowledging,
+  downtime, rechecking and opening a check in Icinga Web work with an Icinga Web login.
 
 - **Hide hosts and services in downtime** in the Alerts settings now works: problems in scheduled downtime are left
   out of the overview, the menu bar count and the MCP problem list. It is on by default; **All** still lists them.

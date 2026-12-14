@@ -169,3 +169,43 @@ struct ServerFormFieldTests {
         #expect(model.username == "bob")
     }
 }
+
+/// Icinga is one entry in the Type control, with a choice of how to connect: Icinga Web with the user's own login,
+/// or the REST API with an API user.
+@MainActor struct IcingaConnectionChoiceTests {
+    @Test func bothIcingaKindsAreOneTypeChoice() {
+        #expect(BackendKind.typeChoices == [.nagios, .icinga, .url, .feed])
+        #expect(BackendKind.icingaAPI.typeChoice == .icinga)
+        #expect(BackendKind.icinga.typeChoice == .icinga)
+        #expect(BackendKind.nagios.typeChoice == .nagios)
+        #expect(BackendKind.icinga.connectionChoices == [.icinga, .icingaAPI])
+        #expect(BackendKind.icingaAPI.connectionChoices == [.icinga, .icingaAPI])
+        #expect(BackendKind.nagios.connectionChoices.isEmpty)
+        #expect(BackendKind.icinga.displayName == "Icinga" && BackendKind.icingaAPI.displayName == "Icinga")
+    }
+
+    @Test func choosingIcingaStartsWithTheWebLogin() {
+        let model = ServerFormModel(kind: .nagios)
+        model.typeChoice = .icinga
+        #expect(model.kind == .icinga)
+        model.kind = .icingaAPI
+        // Choosing the type it already has keeps the connection.
+        model.typeChoice = .icinga
+        #expect(model.kind == .icingaAPI)
+        model.typeChoice = .url
+        #expect(model.kind == .url)
+    }
+
+    @Test func icingaWebURLsKeepTheIcingaWebPath() {
+        func parse(_ text: String) -> String? { ServerURLParser.parse(text, kind: .icinga)?.baseURL.absoluteString }
+        #expect(parse("https://icinga.example.com/icingaweb2/icingadb/services?service.state.is_problem=y#x")
+                == "https://icinga.example.com/icingaweb2")
+        #expect(parse("https://icinga.example.com/icingaweb2/dashboard") == "https://icinga.example.com/icingaweb2")
+        // Icinga Web served at the root of its host.
+        #expect(parse("https://icinga.example.com/icingadb/hosts") == "https://icinga.example.com")
+        #expect(parse("https://icinga.example.com/icingaweb2/") == "https://icinga.example.com/icingaweb2")
+        // No port is added: Icinga Web is a normal website.
+        #expect(parse("icinga.example.com/icingaweb2") == "https://icinga.example.com/icingaweb2")
+        #expect(ServerURLParser.parse("https://arnold:pw@icinga.example.com/icingaweb2", kind: .icinga)?.username == "arnold")
+    }
+}

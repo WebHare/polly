@@ -21,7 +21,7 @@ struct ServerFormView: View {
     private var kindTitle: String {
         switch model.kind {
         case .nagios: "Nagios Server"
-        case .icingaAPI: "Icinga Server"
+        case .icinga, .icingaAPI: "Icinga Server"
         case .url: "URL"
         case .feed: "Feed"
         }
@@ -30,6 +30,14 @@ struct ServerFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !model.kind.connectionChoices.isEmpty {
+                    Section {
+                        Picker("Connect as", selection: $model.kind) {
+                            ForEach(model.kind.connectionChoices) { Text($0.connectionLabel).tag($0) }
+                        }
+                    }
+                    .listRowBackground(theme.surface)
+                }
                 Section {
                     TextField("URL", text: $model.urlFieldText, prompt: Text(verbatim: model.kind.urlPlaceholder))
                         .textContentType(.URL)
@@ -47,6 +55,8 @@ struct ServerFormView: View {
                             Text("Polly reads the feed from \(url.absoluteString)")
                         case .nagios:
                             Text("Status is read from \(url.appending(path: "nagios/cgi-bin/statusjson.cgi").absoluteString)")
+                        case .icinga:
+                            Text("Polly reads Icinga Web at \(url.absoluteString) with your own login, so it shows what Icinga Web shows you.")
                         case .icingaAPI:
                             Text("Status is read from the Icinga 2 API at \(url.appending(path: "v1").absoluteString), as an API user that may query hosts, services and status.")
                         }

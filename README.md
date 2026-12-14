@@ -71,16 +71,28 @@ Polly reads the status from Nagios Core's JSON interface, so nothing needs to be
 
 ### Icinga server
 
-Polly reads the status from the Icinga 2 REST API, so nothing needs to be installed on the server.
+Polly reads Icinga 2 in one of two ways, chosen with **Connect as** when you add it. Nothing needs to be installed
+on the server.
+
+**Icinga Web login** (the default) reads Icinga Web 2 with its Icinga DB module, with your own Icinga Web login.
+
+- **Needs:** Icinga Web 2 with the Icinga DB module, behind HTTP Basic authentication (as most setups with a web
+  server login are). A login through Icinga Web's own login form isn't supported.
+- **URL:** the address of Icinga Web, such as `https://icinga.example.com/icingaweb2`. You can paste a link to any
+  Icinga Web page.
+- **What you see:** what Icinga Web shows your login. Open a check in Icinga Web, acknowledge it, schedule downtime
+  or recheck it, with your login as the author. Downtime times are read in your Icinga Web time zone.
+
+**REST API user** reads the Icinga 2 REST API.
 
 - **Needs:** Icinga 2 with its API enabled, and an API user (`ApiUser` in `api-users.conf`) with the permissions
   `objects/query/Host`, `objects/query/Service` and `status/query`. Your Icinga Web login doesn't work here.
 - **URL:** the address of the API, such as `https://icinga.example.com:5665`. Without a port Polly uses 5665;
   a pasted API or Icinga Web link is cut back to its address.
-- **What you see:** the same as for Nagios: hosts that are down or unreachable, services in warning, critical or
+- **What you see**, either way: the same as for Nagios: hosts that are down or unreachable, services in warning, critical or
   unknown state, with acknowledgements and downtime, and every check of a host under **All**.
-- **Not yet:** opening a check in Icinga Web, acknowledging, scheduling downtime and rechecking.
-- **Good to know:** the API uses a certificate from Icinga's own CA, so you will usually have to turn off
+- **Not yet** as a REST API user: opening a check in Icinga Web, acknowledging, scheduling downtime and rechecking.
+- **Good to know:** the REST API uses a certificate from Icinga's own CA, so you will usually have to turn off
   **Verify TLS certificate** for the source.
 
 ### URL
