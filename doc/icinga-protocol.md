@@ -75,6 +75,32 @@ Sources:
   reads the rows, so a failure (such as a filter on a column that doesn't exist) shows as a body that isn't valid
   JSON. Polly treats that as an error.
 
+## Commands (Icinga Web)
+
+`doc/09-Automation.md` and `library/Icingadb/Common/CommandActions.php`.
+
+| What | Request |
+|---|---|
+| Acknowledge | `POST icingadb/service/acknowledge?name=<service>&host.name=<host>`, or `icingadb/host/acknowledge?name=<host>` |
+| Downtime | `POST icingadb/service/schedule-downtime?...` or `icingadb/host/schedule-downtime?name=<host>` |
+| Recheck | `POST icingadb/service/check-now?...` or `icingadb/host/check-now?name=<host>` (no fields; forced, now) |
+
+- Fields go in the body as `multipart/form-data`; flags are `y`/`n`. No CSRF token is needed for API requests.
+- **Acknowledge:** `comment` (required), `notify`, `sticky`, `persistent`, `expire`. Polly sends all of them, as a
+  missing one keeps the form's default. With Icinga Notifications installed, `notify`, `sticky` and `expire` don't
+  exist and the acknowledgement is sticky.
+- **Downtime:** `comment`, `start` and `end` as `Y-m-d\TH:i:s` in the user's time zone preference, `flexible`
+  (Polly: `n`), `child_options` (Polly: `0`, ignore), and for a host `all_services`, which covers the host's
+  services in the same request.
+- The list routes (`icingadb/services/acknowledge?<filter>`) also exist, but target every object their filter
+  matches, all of them without a filter; Polly uses the single-object routes.
+- **Answers:** 200 `{"status": "success", "data": [{"type": "success", "message": "..."}]}`. When Icinga itself
+  refuses the command, Icinga Web still answers 200 and `"success"`, with `{"type": "error"}` instead
+  (`CommandForm.php`), so Polly only counts a `"success"` item as success. 422
+  `{"status": "fail", "data": {"<field>": ["..."]}}` for a form error; 403 without the permission
+  (`icingadb/command/...`); 404 for an object that doesn't exist; 405 for anything but POST.
+- Not verified against icinga.webhare.net yet; only against the source and the mock.
+
 ## Where the mock differs (Icinga Web)
 
 - It knows only the filters Polly sends: `column=value` on a host or service column, or on the service's host,

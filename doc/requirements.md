@@ -15,8 +15,13 @@ What Polly does and the rules it follows. See [AGENTS.md](../AGENTS.md) for how 
       - Why the default: the user sees exactly what Icinga Web shows them, with the rights Icinga Web gives them,
         and Icinga Web is usually reachable where the API isn't.
     - **REST API user**: the Icinga 2 REST API, with an API user from Icinga's configuration.
-    - Read-only for now, either way: no links to Icinga Web, no acknowledgements, downtime, recheck or program-wide
-      notifications. Those are offered for an Icinga source only once they work.
+    - With an Icinga Web login, a problem opens in Icinga Web, and can be acknowledged, put in downtime and rechecked.
+      - The author is always the login: Icinga Web records it itself, so the form has no Author field.
+      - Downtime start and end are typed as `2026-12-14T10:15:00`, prefilled with this device's time.
+        - Caveat: Icinga Web reads them in the time zone of the user's Icinga Web preference, which Polly can't see;
+          when that differs from the device's, the window shifts.
+      - The monitor's own notifications can't be switched: Icinga Web has no endpoint for it.
+    - As a REST API user, Polly is read-only for now: no links, commands or program-wide notifications.
   - **URL**: Polly checks a website itself, with no monitoring system behind it.
   - **Feed**: a server lists what needs attention (such as SLA tickets) in Polly's JSON feed format.
   - Everywhere a source is shown, its type ("Nagios", "Icinga", "URL" or "Feed") is shown next to its name.

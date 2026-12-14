@@ -184,6 +184,10 @@ doc/icinga-protocol.md      The parts of Icinga Web and the Icinga 2 API that Po
     icingadb-web release; the mock and the protocol document record the format Polly expects.
   - **The Icinga 2 REST API** (`<url>/v1/...`, port 5665 by default): documented and stable, but a separate API user
     with fixed rights, a certificate from Icinga's own CA, and a port that is often not reachable from outside.
+- **Icinga Web commands go through the detail routes** (`icingadb/host|service/acknowledge|schedule-downtime|check-now
+  ?name=...`), one POST per object with multipart form fields and no CSRF token. Nothing is fetched to prepare a
+  command. Success is only a `"success"` item in the answer, as Icinga Web answers 200 also when Icinga refused the
+  command. "Host and its services" is one request (`all_services=y`).
 - **Icinga Web: the list pages, not the detail pages.** `icingadb/hosts` and `icingadb/services` with exactly
   `Accept: application/json` return every row as one JSON array; `icingadb/tactical` gives the counts. Only filters
   go in the query (every unknown parameter is a filter), and a body that isn't a JSON array is an error, as Icinga
@@ -200,8 +204,8 @@ The REST API:
 - **A check that never ran is pending**, whatever its state says, as Icinga gives it UNKNOWN or DOWN.
 - **An object that comes back with an error fails the answer**, rather than being left out, which could hide a
   problem.
-- **Read-only for now.** No links (Icinga Web's address isn't the API's, and its URLs differ per module) and no
-  commands; `BackendKind.icinga.capabilities` only offers host details and the All list.
+- **The REST API is read-only for now.** No links (Icinga Web's address isn't the API's) and no commands;
+  `BackendKind.icingaAPI.capabilities` only offers host details and the All list.
 - **Icinga Web reads verified against icinga.webhare.net** (problems and counts with a real login); the REST API
   only against the Icinga 2 source and the mock, as its port isn't reachable from outside there.
 

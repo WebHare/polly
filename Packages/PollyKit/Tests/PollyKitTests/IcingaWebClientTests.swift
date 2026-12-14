@@ -119,3 +119,78 @@ struct IcingaWebClientTests {
         #expect(SettingsFile.render(parsed).contains("    type: icinga\n"))
     }
 }
+
+/// Links to Icinga Web and the commands, which Icinga Web takes as a POST with form fields (doc/09-Automation.md).
+struct IcingaWebCommandTests {
+    private let client = IcingaWebClient(baseURL: URL(string: "https://icinga.example.com/icingaweb2")!, username: "arnold",
+                                         password: "s3cret")
+    private let http = ServiceProblem(host: "web 1", service: "HTTP&S", severity: .critical)
+    private let down = ServiceProblem.host("db1", .down)
+
+    @Test func linksOpenTheDetailPages() throws {
+        #expect(try client.checkURL(for: http).absoluteString
+                == "https://icinga.example.com/icingaweb2/icingadb/service?name=HTTP%26S&host.name=web%201")
+        #expect(try client.checkURL(for: down).absoluteString == "https://icinga.example.com/icingaweb2/icingadb/host?name=db1")
+        // A host row of the All list, while the host is up.
+        #expect(try client.checkURL(for: ServiceProblem(host: "web1", service: "", severity: .ok)).absoluteString
+                == "https://icinga.example.com/icingaweb2/icingadb/host?name=web1")
+        #expect(BackendKind.icinga.capabilities.isSuperset(of: [.links, .commands, .recheck, .hostDetails, .allChecks]))
+        // Icinga Web has no API for the monitor's own notifications, and resolves action and notes links itself.
+        #expect(!BackendKind.icinga.capabilities.contains(.monitorNotifications))
+        #expect(!BackendKind.icinga.capabilities.contains(.relatedLinks))
+    }
+
+    @Test func commandRequestsPostFormFieldsToTheObjectsRoute() throws {
+        let request = try client.commandRequest("acknowledge", for: http, fields: [("comment", "Looking"), ("notify", "n")])
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.absoluteString
+                == "https://icinga.example.com/icingaweb2/icingadb/service/acknowledge?name=HTTP%26S&host.name=web%201")
+        #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
+        let type = try #require(request.value(forHTTPHeaderField: "Content-Type"))
+        #expect(type.hasPrefix("multipart/form-data; boundary="))
+        let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("Content-Disposition: form-data; name=\"comment\"\r\n\r\nLooking\r\n"))
+        #expect(body.contains("name=\"notify\"\r\n\r\nn\r\n"))
+        #expect(try client.commandRequest("check-now", for: down, fields: []).url?.absoluteString
+                == "https://icinga.example.com/icingaweb2/icingadb/host/check-now?name=db1")
+    }
+
+    /// HTTP 200 alone isn't success: Icinga Web also answers 200 when Icinga refused the command.
+    @Test func onlyAConfirmedCommandSucceeds() throws {
+        func check(_ body: String, _ code: Int = 200) throws { try IcingaWebClient.validateCommand(data: Data(body.utf8), statusCode: code) }
+        try check(#"{"status":"success","data":[{"type":"success","message":"Acknowledged problem successfully"}]}"#)
+        #expect(throws: BackendError("Icinga refused the command: Command 'acknowledge-problem' failed")) {
+            try check(#"{"status":"success","data":[{"type":"error","message":"Command 'acknowledge-problem' failed"}]}"#)
+        }
+        #expect(throws: BackendError("Icinga Web did not confirm the command.")) { try check(#"{"status":"success","data":[]}"#) }
+        #expect(throws: BackendError("Icinga Web did not confirm the command.")) { try check("<html>Acknowledge</html>") }
+        #expect(throws: BackendError("Icinga Web refused the form: comment: This field is required.")) {
+            try check(#"{"status":"fail","data":{"comment":["This field is required."],"notify":[]}}"#, 422)
+        }
+        #expect(throws: IcingaWebError.refused(403, "No permission for icingadb/command/acknowledge-problem")) {
+            try check(#"{"status":"error","message":"No permission for icingadb/command/acknowledge-problem"}"#, 403)
+        }
+        #expect(throws: IcingaWebError.unauthorized) { try check("", 401) }
+    }
+
+    @Test func downtimeTimesAreWallClockTimesWithPresets() async throws {
+        let command = try await client.prepareCommand(.downtime, for: [http])
+        let notation = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/
+        #expect(command.defaults.start.wholeMatch(of: notation) != nil)
+        #expect(command.defaults.end.wholeMatch(of: notation) != nil)
+        #expect(command.defaults.author == "arnold")
+        #expect(command.options.contains(.authorIsLogin) && command.options.contains(.hostScope))
+        #expect(command.end(for: .oneHour, from: "2026-12-14T10:15:00") == "2026-12-14T11:15:00")
+        #expect(command.end(for: .untilTomorrowMorning, from: "2026-12-14T23:30:00") == "2026-12-15T09:00:00")
+        #expect(command.end(for: .oneHour, from: "14-12-2026 10:15") == nil)
+        #expect(throws: BackendError("Enter the start and end as 2026-12-14T10:15:00.")) {
+            try command.validate(CommandInput(comment: "x", start: "tomorrow", end: "2026-12-14T11:15:00"))
+        }
+        #expect(throws: BackendError("The end must be after the start.")) {
+            try command.validate(CommandInput(comment: "x", start: "2026-12-14T11:15:00", end: "2026-12-14T10:15:00"))
+        }
+        #expect(throws: BackendError("Enter a comment.")) {
+            try command.validate(CommandInput(comment: " ", start: "2026-12-14T10:15:00", end: "2026-12-14T11:15:00"))
+        }
+    }
+}

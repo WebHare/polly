@@ -90,6 +90,60 @@ extension MockIntegrationTests {
             try await control("/mock/reset")
         }
 
+        private func problem(_ service: String) async throws -> ServiceProblem? {
+            try await client().fetchStatus().problems.first { $0.host == host && $0.service == service }
+        }
+
+        @Test func acknowledgeDowntimeAndRecheck() async throws {
+            try await control("/mock/reset")
+            try await control("/mock/set?host=\(host)&service=HTTP&status=critical")
+            let target = try #require(try await problem("HTTP"))
+
+            let acknowledge = try await client().prepareCommand(.acknowledge, for: target)
+            try await acknowledge.submit(CommandInput(comment: "Investigating"))
+            #expect(try await problem("HTTP")?.acknowledged == true)
+
+            let downtime = try await client().prepareCommand(.downtime, for: target)
+            var input = downtime.defaults
+            input.comment = "Maintenance"
+            try await downtime.submit(input)
+            #expect(try await problem("HTTP")?.downtimeDepth == 1)
+
+            let checked = try #require(try await problem("HTTP")?.lastCheck)
+            try await Task.sleep(for: .milliseconds(20))
+            try await client().recheck(target)
+            #expect(try #require(try await problem("HTTP")?.lastCheck) > checked)
+            try await control("/mock/reset")
+        }
+
+        /// Icinga answers an acknowledgement of a check that is OK with an error inside an HTTP 200.
+        @Test func refusedCommandIsNoSuccess() async throws {
+            try await control("/mock/reset")
+            let ok = ServiceProblem(host: host, service: "PING", severity: .warning)
+            let acknowledge = try await client().prepareCommand(.acknowledge, for: ok)
+            await #expect(throws: BackendError.self) { try await acknowledge.submit(CommandInput(comment: "x")) }
+            await #expect(throws: IcingaWebError.refused(404, "Service not found")) {
+                try await client().recheck(ServiceProblem(host: host, service: "No such check", severity: .ok))
+            }
+        }
+
+        @Test func hostDowntimeWithItsServicesAndAcknowledgement() async throws {
+            try await control("/mock/reset")
+            try await control("/mock/sethost?host=\(host)&status=down")
+            let down = try #require(try await client().fetchStatus().problems.first { $0.isHost && $0.host == host })
+            let downtime = try await client().prepareCommand(.downtime, for: down)
+            #expect(downtime.options.contains(.alsoAcknowledge))
+            var input = downtime.defaults
+            input.comment = "Replacing disks"
+            input.scope = .hostAndServices
+            input.alsoAcknowledge = true
+            try await downtime.submit(input)
+            let detail = try await client().fetchHost(host)
+            #expect(detail.host.downtimeDepth == 1 && detail.host.acknowledged)
+            #expect(detail.services.allSatisfy { $0.downtimeDepth == 1 })
+            try await control("/mock/reset")
+        }
+
         @MainActor @Test func modelPollsAnIcingaWebSource() async throws {
             try await control("/mock/reset")
             try await control("/mock/set?host=\(host)&service=HTTP&status=critical")

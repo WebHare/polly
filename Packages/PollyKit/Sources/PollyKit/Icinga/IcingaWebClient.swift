@@ -33,7 +33,7 @@ public enum IcingaWebError: LocalizedError, Equatable {
 
 /// Reads Icinga 2 through Icinga Web 2 and its icingadb module (`<url>/icingadb/...`), with the user's own login, so
 /// Polly shows what Icinga Web shows that user. The list pages answer JSON to `Accept: application/json`; see
-/// doc/icinga-protocol.md. Read-only for now: no links and no commands.
+/// doc/icinga-protocol.md. Commands go through the same pages as in Icinga Web's own forms (doc/09-Automation.md).
 public struct IcingaWebClient: MonitorBackend {
     /// Icinga Web's address, e.g. `https://icinga.example.com/icingaweb2`.
     public var baseURL: URL
@@ -139,6 +139,98 @@ public struct IcingaWebClient: MonitorBackend {
         .sorted { $0.name < $1.name }
     }
 
+    // MARK: - Links and commands
+
+    /// The check's page in Icinga Web: the service, or the host for a host problem or a host row.
+    public func checkURL(for problem: ServiceProblem) throws -> URL {
+        let (route, filter) = Self.target(problem)
+        var components = URLComponents(url: baseURL.appending(path: "icingadb/\(route)"), resolvingAgainstBaseURL: false)
+        components?.percentEncodedQuery = Self.query(filter)
+        guard let url = components?.url else { throw BackendError("Could not build the Icinga Web URL for this check.") }
+        return url
+    }
+
+    /// Nothing is fetched: Icinga Web needs no form token for API requests, and the defaults are Polly's own.
+    public func prepareCommand(_ kind: CommandKind, for problem: ServiceProblem) async throws -> any PreparedCommand {
+        try await prepareCommand(kind, for: [problem])
+    }
+
+    public func prepareCommand(_ kind: CommandKind, for problems: [ServiceProblem]) async throws -> any PreparedCommand {
+        guard !problems.isEmpty else { throw BackendError("There is nothing to send the command for.") }
+        let now = Date()
+        var options: CommandOptions = [.authorIsLogin]
+        if kind == .downtime {
+            options.insert(.hostScope)
+            if problems.contains(where: \.canAcknowledge) { options.insert(.alsoAcknowledge) }
+        }
+        let defaults = CommandInput(author: username, start: IcingaWebTime.local(now), end: IcingaWebTime.local(now.addingTimeInterval(3600)),
+                                    notify: false, alsoAcknowledge: options.contains(.alsoAcknowledge))
+        return IcingaWebCommand(kind: kind, problems: problems, defaults: defaults, options: options, client: self)
+    }
+
+    /// check-now: the check runs at once, forced. Sent once, never retried.
+    public func recheck(_ problem: ServiceProblem) async throws {
+        try await submit("check-now", for: problem, fields: [])
+    }
+
+    /// The detail route and its filter for a problem: a service, or the host itself.
+    static func target(_ problem: ServiceProblem) -> (route: String, filter: [(String, String)]) {
+        problem.isHostCheck ? ("host", [("name", problem.host)]) : ("service", [("name", problem.service), ("host.name", problem.host)])
+    }
+
+    /// `POST <url>/icingadb/host|service/<action>?name=...`, with `fields` as multipart form data.
+    func commandRequest(_ action: String, for problem: ServiceProblem, fields: [(String, String)]) throws -> URLRequest {
+        let (route, filter) = Self.target(problem)
+        var request = try request("\(route)/\(action)", filter: filter)
+        request.httpMethod = "POST"
+        let boundary = "polly-\(UUID().uuidString)"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var body = ""
+        for (name, value) in fields {
+            body += "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n"
+        }
+        body += "--\(boundary)--\r\n"
+        request.httpBody = Data(body.utf8)
+        return request
+    }
+
+    /// Sends one command once and checks Icinga Web's confirmation.
+    func submit(_ action: String, for problem: ServiceProblem, fields: [(String, String)]) async throws {
+        let (data, response) = try await send(try commandRequest(action, for: problem, fields: fields))
+        try Self.validateCommand(data: data, statusCode: response.statusCode)
+    }
+
+    /// HTTP 200 isn't success on its own: when Icinga itself refuses the command, Icinga Web still answers 200 and
+    /// "success", with an error item instead of a success item (CommandForm.php).
+    static func validateCommand(data: Data, statusCode: Int) throws {
+        if statusCode == 401 { throw IcingaWebError.unauthorized }
+        struct Item: Decodable { var type: String?; var message: String? }
+        if statusCode == 422 {
+            struct Fail: Decodable { var data: [String: [String]] }
+            if let fail = try? JSONDecoder().decode(Fail.self, from: data) {
+                let messages = fail.data.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }
+                    .map { "\($0.key): \($0.value.joined(separator: " "))" }
+                throw BackendError("Icinga Web refused the form: \(messages.joined(separator: "; "))")
+            }
+        }
+        guard statusCode == 200 else {
+            if let body = try? JSONDecoder().decode(IcingaWebErrorBody.self, from: data), let message = body.message {
+                throw IcingaWebError.refused(statusCode, message)
+            }
+            throw IcingaWebError.httpStatus(statusCode)
+        }
+        struct Answer: Decodable { var status: String; var data: [Item]? }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data), answer.status == "success" else {
+            throw BackendError("Icinga Web did not confirm the command.")
+        }
+        if let error = answer.data?.first(where: { $0.type == "error" }) {
+            throw BackendError("Icinga refused the command: \(error.message ?? "no reason given")")
+        }
+        guard answer.data?.contains(where: { $0.type == "success" }) == true else {
+            throw BackendError("Icinga Web did not confirm the command.")
+        }
+    }
+
     // MARK: - Request plumbing
 
     private func objects(_ route: String, filter: [(String, String)] = []) async throws -> [IcingaWebObject] {
@@ -151,9 +243,7 @@ public struct IcingaWebClient: MonitorBackend {
     func request(_ route: String, filter: [(String, String)] = [], columns: String? = nil) throws -> URLRequest {
         var components = URLComponents(url: baseURL.appending(path: "icingadb/\(route)"), resolvingAgainstBaseURL: false)
         let parameters = filter + (columns.map { [("columns", $0)] } ?? [])
-        if !parameters.isEmpty {
-            components?.percentEncodedQuery = parameters.map { "\(Self.encode($0.0))=\(Self.encode($0.1))" }.joined(separator: "&")
-        }
+        if !parameters.isEmpty { components?.percentEncodedQuery = Self.query(parameters) }
         guard let url = components?.url else { throw BackendError("Could not build the Icinga Web URL for this server.") }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         // Exactly this value: Icinga Web compares the whole header to decide on JSON.
@@ -161,6 +251,10 @@ public struct IcingaWebClient: MonitorBackend {
         SourceCredentials(username: authHeader == nil ? username : "", password: password, headerName: authHeader)
             .apply(to: &request)
         return request
+    }
+
+    private static func query(_ parameters: [(String, String)]) -> String {
+        parameters.map { "\(encode($0.0))=\(encode($0.1))" }.joined(separator: "&")
     }
 
     private static func encode(_ value: String) -> String {
@@ -427,5 +521,110 @@ struct IcingaWebObject: Decodable, Sendable {
                          checkAttempt: host.checkAttempt, nextCheck: host.nextCheck)
         }
         .sorted { $0.host < $1.host }
+    }
+}
+
+/// Icinga Web's `Y-m-d\TH:i:s`, read in the time zone of the user's Icinga Web preference. Polly can't see that
+/// preference, so the prefilled times are this device's local time; the presets are wall-clock arithmetic on the text.
+enum IcingaWebTime {
+    static let example = "2026-12-14T10:15:00"
+
+    private static func formatter(_ zone: TimeZone) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = zone
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return formatter
+    }
+
+    static func local(_ date: Date) -> String { formatter(.current).string(from: date) }
+
+    /// The text as a wall-clock time, without a time zone (in UTC, like `DowntimePreset.end(after:)`).
+    static func wallClock(_ text: String) -> Date? { formatter(TimeZone(secondsFromGMT: 0)!).date(from: text) }
+
+    static func wallClockText(_ date: Date) -> String { formatter(TimeZone(secondsFromGMT: 0)!).string(from: date) }
+}
+
+private struct IcingaWebCommand: PreparedCommand {
+    let kind: CommandKind
+    let problems: [ServiceProblem]
+    let defaults: CommandInput
+    let options: CommandOptions
+    let client: IcingaWebClient
+
+    func end(for preset: DowntimePreset, from start: String) -> String? {
+        guard kind == .downtime, let start = IcingaWebTime.wallClock(start) else { return nil }
+        return IcingaWebTime.wallClockText(preset.end(after: start))
+    }
+
+    private struct Step {
+        var action: String
+        var problem: ServiceProblem
+        var fields: [(String, String)]
+        var label: String
+    }
+
+    /// The requests `input` asks for, in order: the downtimes (a host once, with its services when asked), then the
+    /// acknowledgements that come with them.
+    private func steps(_ input: CommandInput) throws -> [Step] {
+        let comment = input.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !comment.isEmpty else { throw BackendError("Enter a comment.") }
+        let named = problems.count > 1
+        func name(_ problem: ServiceProblem) -> String {
+            named ? " for \(problem.host)\(problem.isHostCheck ? "" : "/\(problem.service)")" : ""
+        }
+        func acknowledgement(_ problem: ServiceProblem, notify: Bool) -> Step {
+            Step(action: "acknowledge", problem: problem,
+                 fields: [("comment", comment), ("notify", notify ? "y" : "n"), ("sticky", "n"), ("persistent", "n"), ("expire", "n")],
+                 label: "acknowledgement\(name(problem))")
+        }
+        switch kind {
+        case .acknowledge:
+            return problems.map { acknowledgement($0, notify: input.notify) }
+        case .downtime:
+            guard let start = IcingaWebTime.wallClock(input.start), let end = IcingaWebTime.wallClock(input.end) else {
+                throw BackendError("Enter the start and end as \(IcingaWebTime.example).")
+            }
+            guard end > start else { throw BackendError("The end must be after the start.") }
+            let window = [("comment", comment), ("start", input.start), ("end", input.end), ("flexible", "n"), ("child_options", "0")]
+            var steps: [Step]
+            if input.scope == .hostAndServices {
+                steps = problems.uniqued(by: \.host).map { problem in
+                    let host = ServiceProblem(host: problem.host, service: "", severity: .ok)
+                    return Step(action: "schedule-downtime", problem: host, fields: window + [("all_services", "y")],
+                                label: "downtime\(named ? " for \(problem.host) and its services" : "")")
+                }
+            } else {
+                var seen = Set<String>()
+                steps = problems.filter { seen.insert($0.isHostCheck ? $0.host : $0.id).inserted }.map { problem in
+                    Step(action: "schedule-downtime", problem: problem,
+                         fields: window + (problem.isHostCheck ? [("all_services", "n")] : []), label: "downtime\(name(problem))")
+                }
+            }
+            if input.alsoAcknowledge {
+                guard options.contains(.alsoAcknowledge) else { throw BackendError("There is nothing to acknowledge.") }
+                // The acknowledgement that comes with a downtime doesn't notify: the downtime is the news.
+                steps += problems.filter(\.canAcknowledge).map { acknowledgement($0, notify: false) }
+            }
+            return steps
+        }
+    }
+
+    func validate(_ input: CommandInput) throws {
+        _ = try steps(input)
+    }
+
+    /// Sends each request once, in order, and stops at the first one Icinga Web doesn't confirm.
+    func submit(_ input: CommandInput) async throws {
+        let steps = try steps(input)
+        for (index, step) in steps.enumerated() {
+            do {
+                try await client.submit(step.action, for: step.problem, fields: step.fields)
+            } catch where steps.count > 1 && index > 0 {
+                throw CommandSequenceError(accepted: steps[..<index].map(\.label), failed: step.label,
+                                           notSent: steps[(index + 1)...].map(\.label), reason: error.localizedDescription)
+            }
+        }
     }
 }

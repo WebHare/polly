@@ -560,6 +560,7 @@ function icingaStatus(component) {
 // - times are ISO 8601 in UTC with milliseconds; flags are true/false
 // - every query parameter that isn't format, limit, page, sort or columns is a filter (column=value, y/n for flags)
 // - icingadb/tactical: two rows of SUM()s, one for hosts and one for services, that don't tell down from unreachable
+// - commands: POST icingadb/host|service/acknowledge|schedule-downtime|check-now?name=..., fields as form data
 
 const iso = (ms) => new Date(ms).toISOString().replace("Z", "+00:00");
 const WEB_HOST_STATE = { [HOST.up]: 0, [HOST.down]: 1, [HOST.unreachable]: 1, [HOST.pending]: 99 };
@@ -664,10 +665,81 @@ function webTactical() {
   return [200, [{ ...str(h), services_ok: null }, { ...str(s), hosts_up: null }]];
 }
 
-function handleIcingaWeb(req, url) {
+/// multipart/form-data or application/x-www-form-urlencoded, as PHP reads either into $_POST.
+function parseFormBody(req, body) {
+  const type = req.headers["content-type"] ?? "";
+  const boundary = type.match(/boundary=(?:"([^"]+)"|([^;]+))/);
+  if (!boundary) return new URLSearchParams(body);
+  const fields = new URLSearchParams();
+  for (const part of body.split(`--${boundary[1] ?? boundary[2]}`)) {
+    const m = part.match(/name="([^"]*)"[^\r\n]*\r\n(?:[^\r\n]+\r\n)*\r\n([\s\S]*)\r\n$/);
+    if (m) fields.append(m[1], m[2]);
+  }
+  return fields;
+}
+
+/// Y-m-d\TH:i:s in the user's time zone preference; the mock's user has the mock's own time zone.
+function parseWebTime(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(text ?? "");
+  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : NaN;
+}
+
+/// POST icingadb/host|service/<command>?name=...[&host.name=...] (CommandActions.php). The answer: 200
+/// {"status":"success","data":[...]} with a "success" item, or an "error" item when Icinga refused it; 422 with the
+/// form's errors per field; 404 when the object doesn't exist.
+function webCommand(req, url, type, action, body) {
+  if (req.method !== "POST") return [405, { status: "error", message: `Method ${req.method} is not supported` }];
+  const p = url.searchParams;
+  const hostName = type === "host" ? p.get("name") : p.get("host.name");
+  const serviceName = type === "service" ? p.get("name") : "";
+  if (!hosts.has(hostName) || (type === "service" && !findService(hostName, serviceName))) {
+    return [404, { status: "error", message: type === "host" ? "Host not found" : "Service not found" }];
+  }
+  const f = parseFormBody(req, body);
+  const yes = (name, otherwise = false) => (f.has(name) ? f.get(name) === "y" : otherwise);
+  const comment = f.get("comment") ?? "";
+  const errors = {};
+  const done = (message) => [200, { status: "success", data: [{ type: "success", message }] }];
+  const refused = (message) => [200, { status: "success", data: [{ type: "error", message }] }];
+  const fail = () => [422, { status: "fail", data: errors }];
+  if (action === "check-now") {
+    applyCommand({ cmd: type === "host" ? CMD.hostCheck : CMD.serviceCheck, host: hostName, service: serviceName, forced: true });
+    return done("Scheduling check..");
+  }
+  errors.comment = comment.trim() ? [] : ["This field is required."];
+  if (action === "acknowledge") {
+    for (const k of ["notify", "sticky", "persistent", "expire"]) errors[k] = [];
+    if (errors.comment.length) return fail();
+    // Icinga 2 refuses to acknowledge a check that is fine; icingadb-web passes that on inside a 200.
+    const fine = type === "host" ? hosts.get(hostName).status === HOST.up : findService(hostName, serviceName).status === SERVICE.ok;
+    if (fine) return refused(`Command 'acknowledge-problem' failed: No objects found.`);
+    applyCommand({ cmd: type === "host" ? CMD.ackHost : CMD.ackService, host: hostName, service: serviceName, author: opts.user,
+                   comment, sticky: yes("sticky"), notify: yes("notify", true), persistent: yes("persistent") });
+    return done("Acknowledged problem successfully");
+  }
+  // schedule-downtime
+  const start = parseWebTime(f.get("start")), end = parseWebTime(f.get("end"));
+  errors.start = Number.isNaN(start) ? ["Invalid date/time"] : [];
+  errors.end = Number.isNaN(end) ? ["Invalid date/time"] : !Number.isNaN(start) && end <= start ? ["The end time must be greater than the start time"]
+    : end <= Date.now() ? ["The end time must not be in the past"] : [];
+  const flexible = yes("flexible");
+  const duration = Number(f.get("hours") ?? 2) * 3600 + Number(f.get("minutes") ?? 0) * 60;
+  errors.flexible = [];
+  errors.child_options = [];
+  if (type === "host") errors.all_services = [];
+  if (Object.values(errors).some((e) => e.length)) return fail();
+  const base = { host: hostName, service: serviceName, author: opts.user, comment, start, end, fixed: !flexible, duration, trigger: 0 };
+  applyCommand({ ...base, cmd: type === "host" ? CMD.hostDowntime : CMD.serviceDowntime });
+  if (type === "host" && yes("all_services")) applyCommand({ ...base, cmd: CMD.hostServicesDowntime });
+  return done("Scheduled downtime successfully");
+}
+
+async function handleIcingaWeb(req, url) {
   const route = url.pathname.replace(/^\/icingaweb2\/icingadb\//, "").replace(/\/+$/, "");
   const json = req.headers.accept === "application/json" || url.searchParams.get("format") === "json";
   if (!json) return [200, "<!DOCTYPE html><html><head><title>Icinga Web 2</title></head><body>Icinga DB</body></html>", "text/html"];
+  const command = route.match(/^(host|service)\/(acknowledge|schedule-downtime|check-now)$/);
+  if (command) return webCommand(req, url, command[1], command[2], req.method === "POST" ? await readBody(req) : "");
   if (route === "hosts") return webList("host", url.searchParams);
   if (route === "services") return webList("service", url.searchParams);
   if (route === "tactical") return webTactical();
@@ -1179,7 +1251,7 @@ const handler = async (req, res) => {
     if (state.fault === "503") return send(503, "<html>Service Unavailable</html>", { "Content-Type": "text/html" });
     if (state.fault === "hang") return;
     if (!url.pathname.startsWith("/icingaweb2/icingadb/")) return send(404, "<html>Not found</html>", { "Content-Type": "text/html" });
-    const [code, body, type] = handleIcingaWeb(req, url);
+    const [code, body, type] = await handleIcingaWeb(req, url);
     return send(code, body, type ? { "Content-Type": type } : {});
   }
   if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {

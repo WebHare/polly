@@ -80,7 +80,8 @@ on the server.
   server login are). A login through Icinga Web's own login form isn't supported.
 - **URL:** the address of Icinga Web, such as `https://icinga.example.com/icingaweb2`. You can paste a link to any
   Icinga Web page.
-- **What you see:** what Icinga Web shows your login.
+- **What you see:** what Icinga Web shows your login. Open a check in Icinga Web, acknowledge it, schedule downtime
+  or recheck it, with your login as the author. Downtime times are read in your Icinga Web time zone.
 
 **REST API user** reads the Icinga 2 REST API.
 
@@ -90,7 +91,7 @@ on the server.
   a pasted API or Icinga Web link is cut back to its address.
 - **What you see**, either way: the same as for Nagios: hosts that are down or unreachable, services in warning, critical or
   unknown state, with acknowledgements and downtime, and every check of a host under **All**.
-- **Not yet:** opening a check in Icinga Web, acknowledging, scheduling downtime and rechecking.
+- **Not yet** as a REST API user: opening a check in Icinga Web, acknowledging, scheduling downtime and rechecking.
 - **Good to know:** the REST API uses a certificate from Icinga's own CA, so you will usually have to turn off
   **Verify TLS certificate** for the source.
 

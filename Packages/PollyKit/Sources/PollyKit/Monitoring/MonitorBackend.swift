@@ -74,7 +74,7 @@ public enum BackendKind: String, Sendable, CaseIterable, Identifiable {
     public var capabilities: BackendCapabilities {
         switch self {
         case .nagios: [.links, .relatedLinks, .commands, .monitorNotifications, .hostDetails, .recheck, .allChecks]
-        case .icinga: [.hostDetails, .allChecks]
+        case .icinga: [.links, .commands, .hostDetails, .recheck, .allChecks]
         case .icingaAPI: [.hostDetails, .allChecks]
         case .url: []
         case .feed: [.links, .allChecks]
@@ -139,6 +139,8 @@ public struct CommandOptions: OptionSet, Sendable {
     public static let hostScope = CommandOptions(rawValue: 1 << 0)
     /// A downtime can acknowledge the problem as well (`CommandInput.alsoAcknowledge`).
     public static let alsoAcknowledge = CommandOptions(rawValue: 1 << 1)
+    /// The server records the login as the author, so there is no author to fill in.
+    public static let authorIsLogin = CommandOptions(rawValue: 1 << 2)
 }
 
 /// What the user fills in for a command. `start`, `end`, `scope` and `alsoAcknowledge` are only used for a downtime.

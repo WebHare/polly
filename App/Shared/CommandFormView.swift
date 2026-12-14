@@ -45,7 +45,9 @@ struct CommandFormView: View {
                         window
                         appliesTo
                     }
-                    group("Author") { TextField("Author", text: $input.author).pollyField(horizontal: 10, vertical: 8, radius: 7) }
+                    if !command.options.contains(.authorIsLogin) {
+                        group("Author") { TextField("Author", text: $input.author).pollyField(horizontal: 10, vertical: 8, radius: 7) }
+                    }
                     group("Comment") {
                         TextField("Required", text: $input.comment, axis: .vertical)
                             .lineLimit(2...4)
